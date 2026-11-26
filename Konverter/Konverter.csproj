@@ -36,8 +36,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Resources\Eg_All02.evt">
-      <LogicalName>Konverter.Resources.Eg_All02.evt</LogicalName>
+    <EmbeddedResource Include="Resources\Eg_All02.evt.zip">
+      <LogicalName>Konverter.Resources.Eg_All02.evt.zip</LogicalName>
     </EmbeddedResource>
     <None Update="Properties\Settings.settings">
       <Generator>SettingsSingleFileGenerator</Generator>

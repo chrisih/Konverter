@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -12,13 +13,16 @@ public sealed record Psalm(string Reference, IReadOnlyList<string> Verses);
 
 public static class GemeindeliedParser
 {
-  private const string EvtResourceName = "Konverter.Resources.Eg_All02.evt";
+  private const string EvtZipResourceName = "Konverter.Resources.Eg_All02.evt.zip";
+  private const string EvtZipEntryName = "Eg_All02.evt";
+  private static readonly string EmbeddedEvtSourceName = "resource:" + EvtZipResourceName;
   private static readonly object CacheLock = new();
   private static readonly Dictionary<string, Gemeindelied> SongCache = new(StringComparer.OrdinalIgnoreCase);
   private static readonly Dictionary<int, Psalm> PsalmCache = new();
   private static readonly Encoding Ansi = CreateAnsiEncoding();
   private static byte[]? _decodedEvt;
   private static string? _decodedEvtSource;
+  private static EvtSource? _embeddedEvtSource;
 
   private static readonly Regex SongHeading = new(
     @"^EG\s*(?<number>\d+)(?:\.(?<suffix>\d+))?\s+(?<title>.+?)\s*$",
@@ -88,6 +92,29 @@ public static class GemeindeliedParser
     }
 
     return (songNumber, verseNumbers.ToList());
+  }
+
+  public static void Initialize()
+  {
+    lock (CacheLock)
+    {
+      if (_embeddedEvtSource != null)
+        return;
+
+      using var resource = typeof(GemeindeliedParser).Assembly.GetManifestResourceStream(EvtZipResourceName);
+      if (resource == null)
+        return;
+
+      using var archive = new ZipArchive(resource, ZipArchiveMode.Read);
+      var entry = archive.GetEntry(EvtZipEntryName)
+        ?? throw new InvalidDataException($"Der EVT-Eintrag '{EvtZipEntryName}' fehlt in der ZIP-Ressource.");
+      using var entryStream = entry.Open();
+      using var buffer = new MemoryStream();
+      entryStream.CopyTo(buffer);
+
+      _embeddedEvtSource = new EvtSource(EmbeddedEvtSourceName, buffer.ToArray(), true);
+      EnsureDecodedEvt(_embeddedEvtSource);
+    }
   }
 
   public static Gemeindelied ReadSong(int songNumber)
@@ -184,22 +211,30 @@ public static class GemeindeliedParser
 
   private static EvtSource? LoadEvtSource()
   {
-    using (var resource = typeof(GemeindeliedParser).Assembly.GetManifestResourceStream(EvtResourceName))
-    {
-      if (resource != null)
-      {
-        using var buffer = new MemoryStream();
-        resource.CopyTo(buffer);
-        return new EvtSource("resource:" + EvtResourceName, buffer.ToArray());
-      }
-    }
+    if (_embeddedEvtSource == null)
+      Initialize();
+
+    if (_embeddedEvtSource != null)
+      return _embeddedEvtSource;
 
     var path = ResolveEvtFile();
-    return path == null ? null : new EvtSource(path, File.ReadAllBytes(path));
+    return path == null ? null : new EvtSource(path, File.ReadAllBytes(path), false);
   }
 
   private static void EnsureDecodedEvt(EvtSource source)
   {
+    if (source.IsDecoded)
+    {
+      if (_decodedEvt == null
+        || !string.Equals(source.Name, _decodedEvtSource, StringComparison.OrdinalIgnoreCase))
+      {
+        _decodedEvt = source.Bytes;
+        _decodedEvtSource = source.Name;
+      }
+
+      return;
+    }
+
     if (_decodedEvt == null
       || !string.Equals(source.Name, _decodedEvtSource, StringComparison.OrdinalIgnoreCase))
     {
@@ -421,7 +456,7 @@ public static class GemeindeliedParser
   }
 
   private sealed record EvtParagraph(byte Style, string Text);
-  private sealed record EvtSource(string Name, byte[] Bytes);
+  private sealed record EvtSource(string Name, byte[] Bytes, bool IsDecoded);
 
   private static Gemeindelied ReadSongFromLines(
     string[] lines,

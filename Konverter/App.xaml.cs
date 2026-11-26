@@ -20,6 +20,8 @@ namespace Konverter
 
     public App()
     {
+      GemeindeliedParser.Initialize();
+
       Uri authorizeUri = DropboxOAuth2Helper.GetAuthorizeUri(OAuthResponseType.Token, "00k3px1id0wizbq", RedirectUri, state: oauth2State);
       var AuthenticationURL = authorizeUri.AbsoluteUri.ToString();
 
