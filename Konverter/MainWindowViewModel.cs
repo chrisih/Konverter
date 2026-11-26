@@ -1,10 +1,12 @@
-﻿using System.IO;
-using System.Windows.Input;
-using DevExpress.Mvvm;
+﻿using DevExpress.Mvvm;
 using DevExpress.Mvvm.UI;
 using Microsoft.Office.Interop.PowerPoint;
-using PowerPointApp = Microsoft.Office.Interop.PowerPoint.Application;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Input;
 using ExcelApp = Microsoft.Office.Interop.Excel.Application;
+using PowerPointApp = Microsoft.Office.Interop.PowerPoint.Application;
 
 namespace Konverter
 {
@@ -58,8 +60,8 @@ namespace Konverter
       svc.Multiselect = false;
       svc.CheckFileExists = true;
       svc.Filter = "Excel-Dateien|*.xls*";
-      svc.ShowDialog();
-      ExcelSheetFileName = svc.GetFullFileName();
+      if (svc.ShowDialog())
+        ExcelSheetFileName = svc.GetFullFileName();
     }
 
     public ICommand BrowseStreamCommand { get; }
@@ -69,8 +71,8 @@ namespace Konverter
       svc.Multiselect = false;
       svc.CheckFileExists = true;
       svc.Filter = "PowerPoint-Vorlagen|*.potx";
-      svc.ShowDialog();
-      StreamTemplateFileName = svc.GetFullFileName();
+      if (svc.ShowDialog())
+        StreamTemplateFileName = svc.GetFullFileName();
     }
 
     public ICommand BrowseBeamerCommand { get; }
@@ -80,8 +82,8 @@ namespace Konverter
       svc.Multiselect = false;
       svc.CheckFileExists = true;
       svc.Filter = "PowerPoint-Vorlagen|*.potx";
-      svc.ShowDialog();
-      BeamerTemplateFileName = svc.GetFullFileName();
+      if (svc.ShowDialog())
+        BeamerTemplateFileName = svc.GetFullFileName();
     }
 
     public ICommand CreateCommand { get; }
@@ -96,16 +98,47 @@ namespace Konverter
 
     private async Task Create()
     {
-      if (File.Exists(StreamTemplateFileName))
+      try
       {
-        Converter = new Converter(ExcelSheetFileName, StreamTemplateFileName);
-        Converter.Convert();
-      }
+        await Task.Run(() =>
+        {
+          ExcelApp? sharedExcel = null;
+          Microsoft.Office.Interop.Excel.Workbook? sharedSchedule = null;
+          PowerPointApp? sharedPowerPoint = null;
 
-      if (File.Exists(BeamerTemplateFileName))
+          try
+          {
+            sharedExcel = new ExcelApp();
+            sharedSchedule = sharedExcel.Workbooks.Open(ExcelSheetFileName, 0, true);
+            sharedPowerPoint = new PowerPointApp();
+
+            if (File.Exists(StreamTemplateFileName))
+            {
+              var converter = new Converter(ExcelSheetFileName, StreamTemplateFileName, sharedExcel, sharedSchedule, sharedPowerPoint);
+              converter.Convert();
+              System.Windows.Application.Current.Dispatcher.Invoke(() => Converter = converter);
+            }
+
+            if (File.Exists(BeamerTemplateFileName)
+              && !string.Equals(StreamTemplateFileName, BeamerTemplateFileName, StringComparison.OrdinalIgnoreCase))
+            {
+              var converter = new Converter(ExcelSheetFileName, BeamerTemplateFileName, sharedExcel, sharedSchedule, sharedPowerPoint);
+              converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen);
+              System.Windows.Application.Current.Dispatcher.Invoke(() => Converter = converter);
+            }
+          }
+          finally
+          {
+            sharedSchedule?.Close(0);
+            sharedExcel?.Quit();
+            sharedPowerPoint?.Quit();
+          }
+        });
+      }
+      catch (Exception ex)
       {
-        Converter = new Converter(ExcelSheetFileName, BeamerTemplateFileName);
-        Converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen);
+        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+          System.Windows.MessageBox.Show(ex.Message, "Fehler beim Erzeugen", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error));
       }
     }
 

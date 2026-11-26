@@ -12,47 +12,97 @@ public class Converter : ViewModelBase
 {
   private readonly string _excelFile;
   private readonly string _templateFile;
-  
+  private readonly ExcelApp? _sharedExcel;
+  private readonly Workbook? _sharedSchedule;
+  private readonly PowerPointApp? _sharedPowerPoint;
+  private bool _ownsScheduleAndApplications;
+
   public Converter(string excelFile, string templateFile)
   {
     _excelFile = excelFile;
     _templateFile = templateFile;
   }
 
+  public Converter(string excelFile, string templateFile, ExcelApp excel, Workbook schedule, PowerPointApp powerPoint)
+  {
+    _excelFile = excelFile;
+    _templateFile = templateFile;
+    _sharedExcel = excel;
+    _sharedSchedule = schedule;
+    _sharedPowerPoint = powerPoint;
+  }
+
   public Presentation Convert(PpSlideSizeType? type = null)
   {
-    Execute(() => Excel = new ExcelApp());
-    Execute(() => PowerPoint = new PowerPointApp());
+    var completed = false;
 
-    Execute(() => Schedule = Excel.Workbooks.Open(_excelFile));
-    Execute(() => Result = PowerPoint.Presentations.Add(MsoTriState.msoCTrue));
-    Execute(() => Result.ApplyTemplate(_templateFile));
-    if(type != null)
-      Result.PageSetup.SlideSize = type.Value;
-    Execute(() => ProcessSheet = Schedule.Worksheets[2] as Worksheet);
-    Execute(() => CustomLayouts = GetLayouts().ToList());
+    try
+    {
+      _ownsScheduleAndApplications = _sharedExcel == null;
 
-    IterateAndCreateSlides();
-    
-    Schedule.Close(0);
-    Excel.Quit();
+      if (_sharedExcel != null)
+      {
+        Excel = _sharedExcel;
+        Schedule = _sharedSchedule;
+        PowerPoint = _sharedPowerPoint;
+      }
+      else
+      {
+        Execute(() => Excel = new ExcelApp());
+        Execute(() => PowerPoint = new PowerPointApp());
+        Execute(() => Schedule = Excel.Workbooks.Open(_excelFile, 0, true));
+      }
+      Execute(() => Result = PowerPoint.Presentations.Add(MsoTriState.msoCTrue));
+      Execute(() => Result.ApplyTemplate(_templateFile));
+      if (type != null)
+        Result.PageSetup.SlideSize = type.Value;
+      Execute(() =>
+      {
+        ProcessSheet = Schedule.Worksheets.Count >= 2
+          ? Schedule.Worksheets[2] as Worksheet
+          : null;
+        if (ProcessSheet == null)
+          throw new InvalidOperationException("Die Excel-Arbeitsmappe muss mindestens zwei Arbeitsblätter enthalten.");
+      });
+      Execute(() => CustomLayouts = GetLayouts().ToList());
 
-    return Result;
+      IterateAndCreateSlides();
+      completed = true;
+      return Result;
+    }
+    finally
+    {
+      if (_ownsScheduleAndApplications)
+      {
+        if (Schedule != null)
+          Schedule.Close(0);
+        if (Excel != null)
+          Excel.Quit();
+      }
+      if (!completed && PowerPoint != null)
+        PowerPoint.Quit();
+    }
   }
 
   private void IterateAndCreateSlides()
   {
-    for (int rowNum = 4; rowNum < 200; rowNum++)
+    var values = ProcessSheet.Range["B4:G199"].Value2 as object[,];
+    if (values == null)
+      return;
+
+    for (int index = 1; index <= values.GetLength(0); index++)
     {
-      var typeCell = ProcessSheet.Range[$"B{rowNum}"];
-      if (typeCell.Value == null)
+      if (values[index, 1] == null)
         continue;
-      var contentCell = ProcessSheet.Range[$"C{rowNum}"];
-      var titleCell = ProcessSheet.Range[$"D{rowNum}"];
-      var footerCell = ProcessSheet.Range[$"E{rowNum}"];
-      var authorCell = ProcessSheet.Range[$"F{rowNum}"];
-      var copyrightCell = ProcessSheet.Range[$"G{rowNum}"];
-      var converter = new SingleRowConverter(typeCell, titleCell, contentCell, footerCell, authorCell, copyrightCell, CustomLayouts);
+
+      var converter = new SingleRowConverter(
+        values[index, 1],
+        values[index, 3],
+        values[index, 2],
+        values[index, 4],
+        values[index, 5],
+        values[index, 6],
+        CustomLayouts);
       converter.Convert(Result, Execute);
     }
   }

@@ -10,27 +10,40 @@ namespace Konverter;
 
 public class SingleRowConverter
 {
+  private const int MaxPsalmVersesPerSlide = 4;
   private readonly CustomLayout _layout;
-  private readonly string? _content;
-  private readonly string? _title;
-  private readonly string? _footer;
+  private string? _content;
+  private string? _title;
+  private string? _footer;
   private readonly string? _author;
   private readonly string? _copyright;
+  private bool _isGemeindeliedVerse;
   private Presentation _presentation;
   private Action<Action> _iterator;
 
   public SingleRowConverter(Range typeCell, Range titleCell, Range contentCell, Range footerCell, Range authorCell, Range copyrightCell, List<CustomLayout> layouts)
+    : this(typeCell?.Value2, titleCell?.Value2, contentCell?.Value2, footerCell?.Value2, authorCell?.Value2, copyrightCell?.Value2, layouts)
   {
-    _layout = layouts.Single(l => l.Name == typeCell.Value.ToString());
-    _title = titleCell.Value?.ToString() ?? string.Empty;
-    _content = contentCell.Value?.ToString() ?? _title;
-    _footer = footerCell.Value?.ToString() ?? string.Empty;
-    _author = authorCell.Value?.ToString() ?? string.Empty;
-    _copyright = copyrightCell.Value?.ToString() ?? string.Empty;
+  }
+
+  public SingleRowConverter(object? typeValue, object? titleValue, object? contentValue, object? footerValue, object? authorValue, object? copyrightValue, List<CustomLayout> layouts)
+  {
+    var layoutName = typeValue?.ToString();
+    _layout = layouts.FirstOrDefault(l =>
+      string.Equals(l.Name, layoutName, StringComparison.OrdinalIgnoreCase))
+      ?? layouts.FirstOrDefault();
+    _title = titleValue?.ToString() ?? string.Empty;
+    _content = contentValue?.ToString() ?? _title;
+    _footer = footerValue?.ToString() ?? string.Empty;
+    _author = authorValue?.ToString() ?? string.Empty;
+    _copyright = copyrightValue?.ToString() ?? string.Empty;
   }
 
   public void Convert(Presentation p, Action<Action> iterator)
   {
+    if (_layout == null)
+      return;
+
     _presentation = p;
     _iterator = iterator;
 
@@ -42,10 +55,21 @@ public class SingleRowConverter
       case Constants.Bildpredigt:
         ImportPowerPoint();
         break;
+      case Constants.Gemeindelied:
+        CreateGemeindeliedSlides();
+        break;
+      case Constants.Gebet:
+        if (GemeindeliedParser.TryParsePsalmNumber(_footer, out var egNumber) && egNumber > 700)
+          CreatePsalmSlide(egNumber);
+        else
+          CreateSingleSlide();
+        break;
       case Constants.Bild:
         if (string.IsNullOrWhiteSpace(_content))
           return;
-        if(_content!.EndsWith(".ppt") || _content!.EndsWith(".pptx"))
+        var extension = Path.GetExtension(_content);
+        if (string.Equals(extension, ".ppt", StringComparison.OrdinalIgnoreCase)
+          || string.Equals(extension, ".pptx", StringComparison.OrdinalIgnoreCase))
           ImportPowerPoint();
         else
           CreateSingleSlide();
@@ -76,32 +100,56 @@ public class SingleRowConverter
     }
 
     _iterator(() => { });
-    var toImport = _presentation.Application.Presentations.Open(_content, MsoTriState.msoCTrue, MsoTriState.msoCTrue, MsoTriState.msoFalse);
+    Presentation? toImport = null;
 
-    // import as image
-    foreach (Slide sourceSlide in toImport.Slides)
+    try
     {
-      var targetSlide = CreateTargetSlide();
-      _imageName = Path.GetTempFileName() + ".png";
-      sourceSlide.Export(_imageName, "PNG", (int)targetSlide.Master.Width * 2, (int)targetSlide.Master.Height * 2);
+      toImport = _presentation.Application.Presentations.Open(
+        _content,
+        MsoTriState.msoCTrue,
+        MsoTriState.msoCTrue,
+        MsoTriState.msoFalse);
 
-      var shapes = new List<Shape>(targetSlide.Shapes.OfType<Shape>());
-
-      foreach (Shape shape in shapes)
+      foreach (Slide sourceSlide in toImport.Slides)
       {
-        SetBasicShapeValues(shape);
+        var targetSlide = CreateTargetSlide();
+        _imageName = Path.Combine(Path.GetTempPath(), $"konverter-{Guid.NewGuid():N}.png");
+
+        try
+        {
+          sourceSlide.Export(
+            _imageName,
+            "PNG",
+            (int)targetSlide.Master.Width * 2,
+            (int)targetSlide.Master.Height * 2);
+
+          var shapes = new List<Shape>(targetSlide.Shapes.OfType<Shape>());
+          foreach (Shape shape in shapes)
+            SetBasicShapeValues(shape);
+        }
+        finally
+        {
+          if (File.Exists(_imageName))
+            File.Delete(_imageName);
+          _imageName = null;
+        }
       }
     }
-
-    toImport.Close();
+    finally
+    {
+      toImport?.Close();
+    }
   }
 
-  private string _imageName;
+  private string? _imageName;
 
   private string? GetShapeName(Shape generatedShape)
   {
-    foreach(Shape shape in _layout.Shapes)
-      if(shape.Top == generatedShape.Top && shape.Left == generatedShape.Left && shape.Width == shape.Width && shape.Height == shape.Height)
+    foreach (Shape shape in _layout!.Shapes)
+      if (shape.Top == generatedShape.Top
+        && shape.Left == generatedShape.Left
+        && shape.Width == generatedShape.Width
+        && shape.Height == generatedShape.Height)
         return shape.Name;
     return null;
   }
@@ -114,8 +162,7 @@ public class SingleRowConverter
 
     if (shapeName == $"{Constants.Titel}")
     {
-      shape.TextFrame2.TextRange.Text = _title;
-      shape.TextFrame2.AutoSize = MsoAutoSize.msoAutoSizeTextToFitShape;
+      SetTextToFitShape(shape, _title);
     }
     else if (shapeName == $"{Constants.Bild}" && !string.IsNullOrWhiteSpace(_imageName))
     {
@@ -123,24 +170,143 @@ public class SingleRowConverter
     }
     else if (shapeName == $"{Constants.Untertitel}")
     {
-      shape.TextFrame2.TextRange.Text = _footer;
-      shape.TextFrame2.AutoSize = MsoAutoSize.msoAutoSizeTextToFitShape;
+      SetTextToFitShape(shape, _footer);
     }
     else if (shapeName == $"{Constants.Inhalt}")
     {
-      shape.TextFrame2.TextRange.Text = _content;
-      shape.TextFrame2.AutoSize = MsoAutoSize.msoAutoSizeTextToFitShape;
+      var content = _content;
+      if (_isGemeindeliedVerse && HasWideContentArea(shape))
+        content = RemoveAlternatingLineBreaks(content);
+
+      SetTextToFitShape(shape, content);
     }
     else if (shapeName == $"{Constants.Autor}")
     {
-      shape.TextFrame2.TextRange.Text = _author;
-      shape.TextFrame2.AutoSize = MsoAutoSize.msoAutoSizeTextToFitShape;
+      SetTextToFitShape(shape, _author);
     }
     else if (shapeName == $"{Constants.Copyright}")
     {
-      shape.TextFrame2.TextRange.Text = _copyright;
-      shape.TextFrame2.AutoSize = MsoAutoSize.msoAutoSizeTextToFitShape;
+      SetTextToFitShape(shape, _copyright);
     }
+  }
+
+  private static void SetTextToFitShape(Shape shape, string? text)
+  {
+    var textFrame = shape.TextFrame2;
+    textFrame.WordWrap = MsoTriState.msoTrue;
+    textFrame.TextRange.Text = text;
+    textFrame.AutoSize = MsoAutoSize.msoAutoSizeTextToFitShape;
+  }
+
+  private void CreateGemeindeliedSlides()
+  {
+    var (song, verseNumbers) = GemeindeliedParser.ReadSongSelection(_footer);
+    var originalTitle = _title;
+    var originalFooter = _footer;
+    var originalContent = _content;
+    var originalGemeindeliedVerse = _isGemeindeliedVerse;
+    var originalTitleText = string.IsNullOrWhiteSpace(song.Title)
+      ? originalTitle ?? string.Empty
+      : song.Title;
+
+    try
+    {
+      _iterator(() => { });
+      _title = originalTitleText;
+      _content = IsWidescreenSlide() ? string.Empty : originalTitleText;
+      CreatePopulatedSlide();
+      _iterator(() => { });
+
+      foreach (var verseNumber in verseNumbers)
+      {
+        if (!song.Verses.TryGetValue(verseNumber, out var verseText))
+          throw new FileFormatException($"Vers {verseNumber} wurde nicht für EG {song.Number} gefunden.");
+
+        _iterator(() => { });
+        _title = originalTitleText;
+        _footer = $"Vers {verseNumber}";
+        _content = $"{verseNumber}) {verseText}";
+        _isGemeindeliedVerse = true;
+        CreatePopulatedSlide();
+        _isGemeindeliedVerse = false;
+        _iterator(() => { });
+      }
+    }
+    finally
+    {
+      _title = originalTitle;
+      _footer = originalFooter;
+      _content = originalContent;
+      _isGemeindeliedVerse = originalGemeindeliedVerse;
+    }
+  }
+
+  private void CreatePsalmSlide(int egNumber)
+  {
+    var psalm = GemeindeliedParser.ReadPsalm(egNumber);
+    var originalTitle = _title;
+    var originalContent = _content;
+
+    try
+    {
+      _title = psalm.Reference;
+      _iterator(() => { });
+      _content = IsWidescreenSlide() ? string.Empty : psalm.Reference;
+      CreatePopulatedSlide();
+      _iterator(() => { });
+
+      for (var start = 0; start < psalm.Verses.Count; start += MaxPsalmVersesPerSlide)
+      {
+        _iterator(() => { });
+        _content = string.Join(
+          Environment.NewLine + Environment.NewLine,
+          psalm.Verses.Skip(start).Take(MaxPsalmVersesPerSlide));
+        CreatePopulatedSlide();
+        _iterator(() => { });
+      }
+    }
+    finally
+    {
+      _title = originalTitle;
+      _content = originalContent;
+    }
+  }
+
+  private bool HasWideContentArea(Shape contentShape)
+  {
+    var slideWidth = _presentation.PageSetup.SlideWidth;
+    return IsWidescreenSlide()
+      && contentShape.Width >= slideWidth * 0.6;
+  }
+
+  private bool IsWidescreenSlide()
+  {
+    return _presentation.PageSetup.SlideWidth >= _presentation.PageSetup.SlideHeight * 1.5;
+  }
+
+  private static string? RemoveAlternatingLineBreaks(string? text)
+  {
+    if (string.IsNullOrEmpty(text))
+      return text;
+
+    var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+    var result = new System.Text.StringBuilder(text.Length);
+    for (var i = 0; i < lines.Length; i++)
+    {
+      result.Append(lines[i]);
+      if (i < lines.Length - 1)
+        result.Append(i % 2 == 0 ? " " : Environment.NewLine);
+    }
+
+    return result.ToString();
+  }
+
+  private void CreatePopulatedSlide()
+  {
+    var targetSlide = CreateTargetSlide();
+    var shapes = new List<Shape>(targetSlide.Shapes.Placeholders.OfType<Shape>());
+    foreach (Shape shape in shapes)
+      SetBasicShapeValues(shape);
   }
 
   private void CreateSingleSlide()

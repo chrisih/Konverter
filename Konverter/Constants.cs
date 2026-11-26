@@ -4,6 +4,8 @@
   {
     public const string Bandlied = "Bandlied";
     public const string Bildpredigt = "Bildpredigt";
+    public const string Gemeindelied = "Gemeindelied";
+    public const string Gebet = "Gebet";
 
     public const string Titel = "Titel";
     public const string Bild = "Bild";
