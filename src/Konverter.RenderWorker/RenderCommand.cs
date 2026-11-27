@@ -17,8 +17,7 @@ internal static class RenderCommand
             if (!string.IsNullOrWhiteSpace(license)) new License().SetLicense(license);
             if (!new License().IsLicensed() && Environment.GetEnvironmentVariable("KONVERTER_ALLOW_EVALUATION") != "true")
                 throw new InvalidDataException("Keine Renderinglizenz konfiguriert.");
-            var fonts = Environment.GetEnvironmentVariable("KONVERTER_FONT_DIRECTORY");
-            if (!string.IsNullOrWhiteSpace(fonts)) FontsLoader.LoadExternalFonts([Path.GetFullPath(fonts)]);
+            RenderFontLoader.LoadConfiguredFonts();
             var renderer = new AsposePresentationRenderer();
             var assets = input.Snapshot.Assets.Where(a => a.Kind == Konverter.Core.Assets.AssetKind.Media)
                 .ToDictionary(a => a.Id, a => new RenderAsset(input.AssetPaths[a.Id], a.MediaType.StartsWith("image/", StringComparison.Ordinal)

@@ -23,8 +23,7 @@ try
     Directory.CreateDirectory(output);
     var licensePath = Environment.GetEnvironmentVariable("KONVERTER_ASPOSE_LICENSE");
     if (!string.IsNullOrEmpty(licensePath)) new License().SetLicense(licensePath);
-    var fonts = Environment.GetEnvironmentVariable("KONVERTER_FONT_DIRECTORY");
-    if (!string.IsNullOrEmpty(fonts)) FontsLoader.LoadExternalFonts([Path.GetFullPath(fonts)]);
+    RenderFontLoader.LoadConfiguredFonts();
     var sourcePath = Path.Combine(output, "source.pptx");
     var legacyPath = Path.Combine(output, "source.ppt");
     var imagePath = Path.Combine(output, "source.png");
@@ -63,10 +62,13 @@ try
     var inspector = new OpenXmlTemplateInspector();
     var renderer = new AsposePresentationRenderer();
     var results = new List<RenderResult>();
+    var requiredFonts = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach (var target in Enum.GetValues<PresentationTarget>())
     {
         var template = Path.Combine(root, "Konverter", target == PresentationTarget.Stream ? "Stream_Master.potx" : "Beamer_Master.potx");
-        var compiled = compiler.Compile(plan, inspector.Inspect(template).ToProfile(target));
+        var manifest = inspector.Inspect(template);
+        requiredFonts.UnionWith(manifest.Fonts);
+        var compiled = compiler.Compile(plan, manifest.ToProfile(target));
         if (!compiled.IsValid) throw new InvalidDataException(string.Join("; ", compiled.Issues.Select(i => i.Message)));
         var result = renderer.Render(new(template, target, compiled.Slides, sources), Path.Combine(output, target.ToString()));
         var expectedSlides = compiled.Slides.Sum(slide => slide.AssetVersionId is { } id && id != imageId ? 2 : 1);
@@ -76,14 +78,29 @@ try
         results.Add(result);
         Console.WriteLine($"{target}: {result.SlideCount} slides, {result.PreviewPaths.Count} previews, licensed={result.Licensed}, {result.ElapsedSeconds:F1}s");
     }
+    var linuxContainerRun = OperatingSystem.IsLinux() &&
+        (Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true" || File.Exists("/.dockerenv"));
+    var remaining = new List<string>
+    {
+        "Real Office reference comparison",
+        "Font approval",
+        "Commercial license decision"
+    };
+    if (!linuxContainerRun) remaining.Add("Target Linux/Docker run");
     var report = new
     {
         Runtime = RuntimeInformation.FrameworkDescription, OS = RuntimeInformation.OSDescription,
         Architecture = RuntimeInformation.ProcessArchitecture.ToString(), Layouts = Enum.GetNames<SlideKind>(),
+        LinuxContainerRun = linuxContainerRun,
+        RequiredFonts = requiredFonts,
+        ConfiguredFontSubstitutions = new[]
+        {
+            "Arial -> Arimo when Arial is unavailable",
+            "KG Broken Vessels Sketch -> Montserrat when the source font is unavailable"
+        },
         PeakWorkingSetBytes = System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64,
         SourceFormats = new[] { "PPTX", "PPT", "PNG" }, ImagePlacement = "StretchToTargetCanvasThenImagePlaceholder",
-        Results = results, GatePassed = false,
-        Remaining = new[] { "Real Office reference comparison", "Target Linux/Docker run", "Font approval", "Commercial license decision" }
+        Results = results, GatePassed = false, Remaining = remaining
     };
     var reportPath = Path.Combine(output, "report.json");
     await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));

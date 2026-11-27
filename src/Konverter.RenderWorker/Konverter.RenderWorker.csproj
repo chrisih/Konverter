@@ -4,4 +4,8 @@
     <ProjectReference Include="../Konverter.Rendering.Aspose/Konverter.Rendering.Aspose.csproj" />
     <ProjectReference Include="../Konverter.Infrastructure/Konverter.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../fonts/google/**/*" Link="fonts/google/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

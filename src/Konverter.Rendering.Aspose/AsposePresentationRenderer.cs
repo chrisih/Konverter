@@ -73,6 +73,10 @@ public sealed class AsposePresentationRenderer : IPresentationRenderer
             presentation.Dispose();
             throw new InvalidDataException("Präsentationen mit Makros werden nicht unterstützt.");
         }
+        presentation.FontsManager.FontSubstRuleList.Add(new FontSubstRule(
+            new FontData("Arial"), new FontData("Arimo"), FontSubstCondition.WhenInaccessible));
+        presentation.FontsManager.FontSubstRuleList.Add(new FontSubstRule(
+            new FontData("KG Broken Vessels Sketch"), new FontData("Montserrat"), FontSubstCondition.WhenInaccessible));
         return presentation;
     }
 

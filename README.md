@@ -79,7 +79,7 @@ export KONVERTER_ADMIN_PASSWORD_FILE=/absoluter/pfad/admin-password.txt
 docker compose up --build
 ```
 
-Die Beispielkonfiguration startet genau einen Container auf <http://127.0.0.1:8080>. Sie bindet die Passwortdatei als Secret ein und speichert Daten und Schlüssel im Volume `konverter-data` unter `/data`. Der initiale Benutzername ist `admin` und lässt sich mit `KONVERTER_ADMIN_USER` ändern. Das Image enthält Web-App und separaten Worker; Rendering ist standardmäßig deaktiviert. `KONVERTER_RENDERING_ENABLED=true` aktiviert den Dispatcher. Ein ausdrücklich gewünschter Evaluierungsbetrieb lässt sich mit `KONVERTER_RENDERING_ALLOW_EVALUATION=true` aktivieren. Ohne diese Option benötigt der Worker eine passende Lizenz. Der Docker-Build wurde mangels Docker-Laufzeit noch nicht ausgeführt.
+Die Beispielkonfiguration startet genau einen Container auf <http://127.0.0.1:8080>. Sie bindet die Passwortdatei als Secret ein und speichert Daten und Schlüssel im Volume `konverter-data` unter `/data`. Der initiale Benutzername ist `admin` und lässt sich mit `KONVERTER_ADMIN_USER` ändern. Das Image enthält Web-App und separaten Worker; Rendering ist standardmäßig deaktiviert. `KONVERTER_RENDERING_ENABLED=true` aktiviert den Dispatcher. Ein ausdrücklich gewünschter Evaluierungsbetrieb lässt sich mit `KONVERTER_RENDERING_ALLOW_EVALUATION=true` aktivieren. Ohne diese Option benötigt der Worker eine passende Lizenz. Das vollständige App-Image und das separate Probeimage wurden unter Docker Desktop/Linux gebaut; ein Containerstart mit persistentem Volume und die Betriebsabnahme stehen noch aus.
 
 ## Migration fortsetzen
 
@@ -93,7 +93,7 @@ Der separate RenderWorker verwendet Aspose.Slides 26.11 für alle zehn Layouttyp
 ./tools/Invoke-Dotnet.ps1 run --project src/Konverter.RenderWorker -c Release -- probe . artifacts/render-probe
 ```
 
-Pro Lauf entsteht ein eigenes Verzeichnis mit zwei Präsentationen, PNG-Vorschauen und einem JSON-Bericht mit Laufzeit, Speicherhöchststand und Schriftartersetzungen. Unter Windows wurden je 17 Folien und Vorschauen erfolgreich erzeugt. Der visuelle Vergleich mit Office und die Linux-Abnahme stehen aus. Insbesondere fehlte bei der Probe „KG Broken Vessels Sketch“.
+Pro Lauf entsteht ein eigenes Verzeichnis mit zwei Präsentationen, PNG-Vorschauen und einem JSON-Bericht mit Laufzeit, Speicherhöchststand, benötigten Fonts und Schriftartersetzungen. Der Worker lädt die mitgelieferten Google-Fonts Montserrat und Arimo; Arimo ersetzt Arial nur, wenn Arial nicht verfügbar ist. Für KG Broken Vessels Sketch wird Montserrat als expliziter Ersatz verwendet, da es nicht zu den mitgelieferten Google-Fonts gehört. Beide Fonts stehen unter OFL 1.1; die Lizenztexte liegen bei den Fontdateien. Unter Linux wurden beide Ziele mit je 17 Folien und Vorschauen gerendert. Der frühere PowerPoint-Pixelvergleich wurde noch ohne diese Fonts ausgeführt und ist kein aktueller Font-Nachweis. Historische Office-Ausgaben, der exakte KG-Font und eine lizenzierte Aspose-Engine fehlen weiterhin; daher bleibt M01 offen.
 
 Für die noch ausstehende Linux-Probe gibt es ein separates [Dockerfile](./Dockerfile.render-probe):
 
@@ -103,7 +103,7 @@ docker volume create konverter-render-probe
 docker run --rm -v konverter-render-probe:/out konverter-render-probe
 ```
 
-Erforderliche Schriftdateien können schreibgeschützt nach `/fonts` gemountet und über `KONVERTER_FONT_DIRECTORY=/fonts` geladen werden. Eine vorhandene passende Lizenz lässt sich schreibgeschützt einbinden und über `KONVERTER_ASPOSE_LICENSE=/license/Aspose.Slides.lic` laden. Rechte zur Nutzung der Schriftdateien und Lizenz müssen vorliegen. Der Probecontainer ist noch nicht lokal gebaut oder ausgeführt worden.
+Die Google-Fonts Montserrat und Arimo werden mit dem Worker veröffentlicht und standardmäßig geladen. Ein eigenes Fontverzeichnis kann schreibgeschützt nach `/fonts` gemountet und für die Probe über `KONVERTER_FONT_DIRECTORY=/fonts` angegeben werden; der exakte KG-Font kann damit ebenfalls ergänzt werden. Eine vorhandene passende Aspose-Lizenz lässt sich schreibgeschützt einbinden und über `KONVERTER_ASPOSE_LICENSE=/license/Aspose.Slides.lic` laden. Am 27. November 2026 wurde die Probe unter Ubuntu 24.04.5 im Docker-Container erneut mit den gebündelten Fonts ausgeführt: beide Ziele erzeugten je 17 Folien und PNG-Vorschauen. Arial und Montserrat benötigten laut Aspose keine Fallback-Ersetzung; KG Broken Vessels Sketch wurde planmäßig durch Montserrat ersetzt. Die Probe lief unlizenziert; das M01-Abnahmegate bleibt offen.
 
 Uploads sind auf 32 MiB begrenzt. Vorlagen und PPTX werden auf Paketstruktur, Makros und externe Beziehungen geprüft; Bilder auf Signatur, Header und Größenbegrenzung. Das ersetzt keine vollständige Bilddecodierung. Legacy-PPT wird beim Upload zunächst auf den OLE-Dateirahmen geprüft und erst durch den Renderer vollständig geöffnet. Hochgeladene Dateien liegen gemeinsam mit der Datenbank und den Schlüsseln im Datenverzeichnis und gehören ins Backup. Neue Dateiversionen ändern bestehende Pläne nicht; eine Löschfunktion gibt es bisher nicht.
 
