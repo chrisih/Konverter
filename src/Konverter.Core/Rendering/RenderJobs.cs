@@ -11,6 +11,8 @@ public sealed record RenderJob(Guid Id, Guid PlanId, string PlanName, long PlanR
     DateTimeOffset CreatedAtUtc, RenderJobStatus Status, bool CancellationRequested, int Attempt,
     DateTimeOffset? FinishedAtUtc, string? Error);
 public sealed record RenderJobLease(RenderJob Job, Guid Token, RenderJobSnapshot Snapshot);
+public sealed record RenderExecutionInput(RenderJobSnapshot Snapshot, IReadOnlyDictionary<Guid, string> AssetPaths);
+public sealed record RenderExecutionResult(IReadOnlyList<RenderResult> Targets);
 
 public interface IRenderJobStore
 {

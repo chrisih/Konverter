@@ -8,6 +8,9 @@ using Konverter.Core.Rendering;
 using Konverter.Infrastructure.Documents;
 using Konverter.Rendering.Aspose;
 
+if (args.Length == 3 && args[0] == "render")
+    return await RenderCommand.RunAsync(args[1], args[2]);
+
 if (args.Length != 3 || args[0] != "probe")
 {
     Console.Error.WriteLine("Usage: Konverter.RenderWorker probe <repository-root> <output-directory>");

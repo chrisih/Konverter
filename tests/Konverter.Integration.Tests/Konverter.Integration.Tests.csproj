@@ -5,6 +5,10 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <ProjectReference Include="../../src/Konverter.Web/Konverter.Web.csproj" />
+    <ProjectReference Include="../Konverter.TestWorker/Konverter.TestWorker.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
+  <Target Name="CopyTestWorkerRuntime" AfterTargets="Build">
+    <Copy SourceFiles="../Konverter.TestWorker/bin/$(Configuration)/net10.0/Konverter.TestWorker.runtimeconfig.json" DestinationFolder="$(OutDir)" />
+  </Target>
 </Project>

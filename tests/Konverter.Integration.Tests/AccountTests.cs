@@ -31,7 +31,7 @@ public sealed class AccountTests : IAsyncLifetime
     public async Task AnonymousRequestsCannotReadPlansAndLoginRequiresAntiforgery()
     {
         using var client = _app.Client();
-        foreach (var path in new[] { "/", "/plans/" + Guid.NewGuid(), $"/plans/{Guid.NewGuid()}/jobs", "/account/users" })
+        foreach (var path in new[] { "/", "/plans/" + Guid.NewGuid(), $"/plans/{Guid.NewGuid()}/jobs", $"/exports/{Guid.NewGuid()}/Stream", "/account/users" })
         {
             var response = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);

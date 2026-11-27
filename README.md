@@ -32,13 +32,13 @@ Auf anderen Systemen mit passendem SDK dieselben Argumente direkt mit `dotnet` a
 - Ablaufpunkte bearbeiten, hinzufügen, duplizieren, entfernen und mit Auf-/Ab-Schaltflächen umordnen.
 - Namen, Datum und Einträge ausdrücklich speichern; Status „Ungespeicherte Änderungen“, „Speichert“ und „Gespeichert“. Konflikte zwischen Bearbeitern verhindern ein stilles Überschreiben. Eingaben können bewusst verworfen werden.
 - Manuelle Texte sowie automatische Lied- und Psalmauflösung aus dem bisherigen eingebetteten EVT-Katalog.
-- Textuelle Kontrolle der Folienaufteilung für Stream und Beamer; noch keine visuelle PowerPoint-Vorschau.
+- Textuelle Kontrolle der Folienaufteilung für Stream und Beamer; nach Rendering zusätzlich PNG-Vorschauen der erzeugten Präsentationen.
 - Validierung fehlender Medien, nicht vorhandener Strophen und unbekannter Layouts.
 - Medienbibliothek mit unveränderlichen Versionen für PNG/JPEG, PPT/PPTX und POTX/PPTX-Vorlagen; geschützte Downloads und konkrete Zuordnung im Plan.
 - Vorlagenprüfung direkt aus Open XML: Folienmaße, Layouts, Platzhalter und Schriftarten. Beide Originalvorlagen werden beim ersten Start übernommen.
-- Exportaufträge je Ablauf vorbereiten, anzeigen und abbrechen. Ein Auftrag speichert die konkrete Planrevision, bereits aufgelöste Texte und Dateiversionen dauerhaft. Die automatische Verarbeitung und Ergebnisdownloads sind noch nicht angebunden.
+- Exportaufträge je Ablauf erstellen, anzeigen und abbrechen. Bei aktiviertem Rendering verarbeitet ein getrennter Workerprozess beide Ziele; geschützte PPTX-Downloads und PNG-Vorschauen stehen nach erfolgreichem Abschluss bereit. Ein Auftrag speichert Planrevision, aufgelöste Texte und Dateiversionen dauerhaft.
 
-**Speichern erfolgt über „Ablauf speichern“; Auto-Speichern ist noch nicht aktiv.** Noch nicht gespeichert eingegebene Änderungen können beim Schließen der Sitzung verloren gehen; beim Verlassen wird gewarnt. Dropbox-Webanbindung und PPTX-Export aus der Oberfläche fehlen noch. Die Beispiel-Compose-Konfiguration bindet ausschließlich an die lokale Netzwerkschnittstelle; die vollständige Betriebsabnahme steht noch aus.
+**Speichern erfolgt über „Ablauf speichern“; Auto-Speichern ist noch nicht aktiv.** Noch nicht gespeichert eingegebene Änderungen können beim Schließen der Sitzung verloren gehen; beim Verlassen wird gewarnt. Dropbox-Webanbindung und Altimport fehlen noch. Die Beispiel-Compose-Konfiguration bindet ausschließlich an die lokale Netzwerkschnittstelle; die vollständige Betriebsabnahme steht noch aus.
 
 ## Daten und Migrationen
 
@@ -55,7 +55,7 @@ Für neue Migrationen sind die EF-Werkzeuge festgelegt:
 
 Die Design-Time-Factory verwendet keinen laufenden Benutzer-Datenbestand. Für normale Starts ist die EF-CLI nicht erforderlich.
 
-Die Auftragsverwaltung ist über „Exportaufträge“ im Ablauf erreichbar. Vor dem Vorbereiten den Ablauf speichern. Beide Vorlagen und gültige Folieninhalte sind erforderlich; veraltete Revisionen und archivierte Pläne werden abgewiesen. Wartende Aufträge bleiben nach einem Neustart erhalten. Ein Abbruch beendet einen wartenden Auftrag sofort; für einen laufenden Auftrag wird ein Abbruchwunsch gespeichert. Die bereits vorhandenen Worker-Schnittstellen verwenden atomare Reservierungen mit Ablaufzeit. Ein abgelaufener Auftrag wird bei der späteren Worker-Wiederherstellung als unterbrochen markiert und nicht automatisch erneut gestartet. Der RenderWorker führt derzeit weiterhin ausschließlich die separate Renderingprobe aus.
+Die Auftragsverwaltung ist über „Exportaufträge“ im Ablauf erreichbar. Vor dem Export den Ablauf speichern. Beide Vorlagen und gültige Folieninhalte sind erforderlich; veraltete Revisionen und archivierte Pläne werden abgewiesen. Wartende Aufträge bleiben nach einem Neustart erhalten. „Aktualisieren“ lädt den aktuellen Status und fertige Ergebnisse. Ein Abbruch beendet einen wartenden Auftrag sofort und stoppt einen laufenden Worker bei der nächsten Prüfung. Abgelaufene Reservierungen werden als unterbrochen markiert und nicht automatisch erneut gestartet.
 
 ## Tests und Linux-Publish
 
@@ -79,15 +79,15 @@ export KONVERTER_ADMIN_PASSWORD_FILE=/absoluter/pfad/admin-password.txt
 docker compose up --build
 ```
 
-Die Beispielkonfiguration startet genau einen Container auf <http://127.0.0.1:8080>. Sie bindet die Passwortdatei als Secret ein und speichert Daten und Schlüssel im Volume `konverter-data` unter `/data`. Der initiale Benutzername ist `admin` und lässt sich mit `KONVERTER_ADMIN_USER` ändern. Der Renderer wird gemäß M01/M08 ergänzt. Der Docker-Build wurde auf dem bisherigen Entwicklungsrechner mangels Docker-Laufzeit noch nicht ausgeführt.
+Die Beispielkonfiguration startet genau einen Container auf <http://127.0.0.1:8080>. Sie bindet die Passwortdatei als Secret ein und speichert Daten und Schlüssel im Volume `konverter-data` unter `/data`. Der initiale Benutzername ist `admin` und lässt sich mit `KONVERTER_ADMIN_USER` ändern. Das Image enthält Web-App und separaten Worker; Rendering ist standardmäßig deaktiviert. `KONVERTER_RENDERING_ENABLED=true` aktiviert den Dispatcher. Ein ausdrücklich gewünschter Evaluierungsbetrieb lässt sich mit `KONVERTER_RENDERING_ALLOW_EVALUATION=true` aktivieren. Ohne diese Option benötigt der Worker eine passende Lizenz. Der Docker-Build wurde mangels Docker-Laufzeit noch nicht ausgeführt.
 
 ## Migration fortsetzen
 
-Der [Migrationsplan](./docs/Migrationsplan-Web-Net10.md) definiert Architektur und Abnahme. Das [Umsetzungsprotokoll](./docs/Umsetzungsprotokoll-Web.md) hält erledigte Schritte, tatsächliche Prüfungen und offene Voraussetzungen fest. Nächster Schwerpunkt ist M01: Rendering mit den realen Vorlagen im Zielcontainer nachweisen. Danach folgen dauerhafte Renderaufträge und Export/Vorschau in der Weboberfläche.
+Der [Migrationsplan](./docs/Migrationsplan-Web-Net10.md) definiert Architektur und Abnahme. Das [Umsetzungsprotokoll](./docs/Umsetzungsprotokoll-Web.md) hält Prüfungen und offene Voraussetzungen fest. Nächster Schwerpunkt ist weiterhin M01: Rendering und Schriften im Zielcontainer mit Office-Referenzen vergleichen. Anschließend folgen Betriebsabnahme, Altimport und die verbleibenden Editorfunktionen.
 
 ## Rendering ohne Office erproben
 
-Der separate RenderWorker erprobt Aspose.Slides 26.11 für alle zehn Layouttypen, Lied-/Psalmtexte und importierte PPTX/PPT/PNG-Dateien. Die Web-App enthält diese Engine noch nicht. Ohne Lizenz läuft die Probe mit Einschränkungen und Wasserzeichen; eine Produktionsentscheidung ist damit nicht getroffen.
+Der separate RenderWorker verwendet Aspose.Slides 26.11 für alle zehn Layouttypen, Lied-/Psalmtexte und importierte PPTX/PPT/PNG-Dateien. Die Engine wird ausschließlich im Worker geladen. Ohne Lizenz läuft die Probe mit Einschränkungen und Wasserzeichen; eine Produktionsentscheidung ist damit nicht getroffen.
 
 ```powershell
 ./tools/Invoke-Dotnet.ps1 run --project src/Konverter.RenderWorker -c Release -- probe . artifacts/render-probe
@@ -106,3 +106,22 @@ docker run --rm -v konverter-render-probe:/out konverter-render-probe
 Erforderliche Schriftdateien können schreibgeschützt nach `/fonts` gemountet und über `KONVERTER_FONT_DIRECTORY=/fonts` geladen werden. Eine vorhandene passende Lizenz lässt sich schreibgeschützt einbinden und über `KONVERTER_ASPOSE_LICENSE=/license/Aspose.Slides.lic` laden. Rechte zur Nutzung der Schriftdateien und Lizenz müssen vorliegen. Der Probecontainer ist noch nicht lokal gebaut oder ausgeführt worden.
 
 Uploads sind auf 32 MiB begrenzt. Vorlagen und PPTX werden auf Paketstruktur, Makros und externe Beziehungen geprüft; Bilder auf Signatur, Header und Größenbegrenzung. Das ersetzt keine vollständige Bilddecodierung. Legacy-PPT wird beim Upload zunächst auf den OLE-Dateirahmen geprüft und erst durch den Renderer vollständig geöffnet. Hochgeladene Dateien liegen gemeinsam mit der Datenbank und den Schlüsseln im Datenverzeichnis und gehören ins Backup. Neue Dateiversionen ändern bestehende Pläne nicht; eine Löschfunktion gibt es bisher nicht.
+
+## Automatisches Rendering lokal aktivieren
+
+Zuerst den Worker bauen. Beispiel für einen ausdrücklich aktivierten Evaluierungsbetrieb unter PowerShell:
+
+```powershell
+./tools/Invoke-Dotnet.ps1 build src/Konverter.RenderWorker -c Release
+$env:Rendering__Enabled = 'true'
+$env:Rendering__AllowEvaluation = 'true'
+$env:Rendering__WorkerPath = Join-Path (Get-Location) 'src/Konverter.RenderWorker/bin/Release/net10.0/Konverter.RenderWorker.dll'
+$env:Rendering__DotnetPath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Konverter/dotnet/dotnet.exe'
+./tools/Invoke-Dotnet.ps1 run --project src/Konverter.Web -c Release --no-launch-profile --urls http://127.0.0.1:5080
+```
+
+Bei einer normalen SDK-Installation `Rendering__DotnetPath` auf den installierten dotnet-Host setzen oder für die PATH-Auflösung weglassen. `Rendering__LicensePath` und `Rendering__FontDirectory` zeigen auf eine vorhandene Lizenzdatei bzw. ein Schriftverzeichnis; im Container diese schreibgeschützt einbinden. Die Renderingkonfiguration ist getrennt von den Umgebungsvariablen der eigenständigen Probe.
+
+Ein Dispatcher verarbeitet jeweils einen Auftrag. Vor dem Start kopiert er ausschließlich referenzierte Versionen und prüft Länge und SHA-256. Standardgrenzen: 180 Sekunden einschließlich Bereitstellung, 1536 MiB Worker-Arbeitsspeicher (`Rendering__TimeoutSeconds` / `Rendering__MaxMemoryMiB`). Die Speichergrenze wird periodisch geprüft und ist keine harte Betriebssystemgrenze. Für harte Grenzen zusätzlich Containerressourcen festlegen. Abbruch und Reservierung werden spätestens beim nächsten Worker-Heartbeat geprüft (alle fünf Sekunden). Fehlerdiagnosen werden begrenzt im Serverlog erfasst; im Browser erscheinen kontrollierte Meldungen.
+
+Ergebnisse werden nur bei erfolgreichem Auftragsstatus ausgeliefert. Arbeitskopien und fehlgeschlagene Teilausgaben bleiben zunächst unter `jobs` im Datenverzeichnis erhalten; Aufbewahrungsregeln und Speicherbereinigung gehören noch zu M13. Der RenderWorker hat denselben Betriebssystembenutzer wie die Web-App und ist keine Sicherheits-Sandbox für Dokumente. Linux-Laufzeit, harte Ressourcengrenzen und Renderingtreue sind weiterhin abzunehmen.

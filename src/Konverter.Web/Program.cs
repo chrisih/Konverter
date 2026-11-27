@@ -51,6 +51,11 @@ builder.Services.AddScoped<AssetWorkspace>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<Konverter.Core.Rendering.IRenderJobStore, SqliteRenderJobStore>();
 builder.Services.AddScoped<RenderJobWorkspace>();
+var renderOptions = builder.Configuration.GetSection("Rendering").Get<Konverter.Web.Rendering.WebRenderOptions>() ?? new();
+builder.Services.AddSingleton(renderOptions);
+builder.Services.AddSingleton(services => new Konverter.Web.Rendering.RenderOutputStore(dataPath,
+    services.GetRequiredService<IDbContextFactory<AppDbContext>>()));
+builder.Services.AddHostedService<Konverter.Web.Rendering.RenderDispatcher>();
 builder.Services.AddRazorPages();
 var app = builder.Build();
 if (!app.Environment.IsDevelopment())

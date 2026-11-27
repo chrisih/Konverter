@@ -6,6 +6,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       AllowedHosts: "localhost;127.0.0.1"
+      Rendering__Enabled: "${KONVERTER_RENDERING_ENABLED:-false}"
+      Rendering__AllowEvaluation: "${KONVERTER_RENDERING_ALLOW_EVALUATION:-false}"
       BootstrapAdmin__UserName: "${KONVERTER_ADMIN_USER:-admin}"
       BootstrapAdmin__PasswordFile: /run/secrets/admin_password
     volumes:

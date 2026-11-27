@@ -4,11 +4,15 @@
 @inject RenderJobWorkspace Jobs
 @inject PlanWorkspace Plans
 @inject ILogger<RenderJobs> Logger
+@inject Konverter.Web.Rendering.WebRenderOptions RenderOptions
 
 <PageTitle>Exportaufträge – Konverter</PageTitle>
 <h1>Exportaufträge</h1>
 <p>Ein Auftrag hält den gespeicherten Ablauf, seine aufgelösten Texte und die gewählten Dateiversionen für Stream und Beamer fest.</p>
-<MudAlert Severity="Severity.Info" Class="mb-4">Aufträge können bereits vorbereitet und abgebrochen werden. Die automatische Verarbeitung und Downloads werden im nächsten Migrationsschritt angebunden; vorbereitete Aufträge warten bis dahin.</MudAlert>
+@if (!RenderOptions.Enabled)
+{ <MudAlert Severity="Severity.Info" Class="mb-4">Die automatische Verarbeitung ist deaktiviert. Vorbereitete Aufträge warten, bis sie aktiviert wird.</MudAlert> }
+@if (RenderOptions.AllowEvaluation)
+{ <MudAlert Severity="Severity.Warning" Class="mb-4">Testbetrieb: Präsentationen und Vorschaubilder können Wasserzeichen und ersetzte Schriftarten enthalten.</MudAlert> }
 <MudButton Href="@($"/plans/{PlanId}")">Zum Ablauf</MudButton>
 <MudButton OnClick="ReloadAsync" Disabled="_busy">Aktualisieren</MudButton>
 @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
@@ -16,7 +20,7 @@
 @if (_plan is not null)
 {
     <p>@_plan.Name · gespeicherte Revision @_plan.Revision</p>
-    <MudButton OnClick="EnqueueAsync" Disabled="@(_busy || _plan.ArchivedAtUtc is not null)" Variant="Variant.Filled" Color="Color.Primary">Export vorbereiten</MudButton>
+    <MudButton OnClick="EnqueueAsync" Disabled="@(_busy || _plan.ArchivedAtUtc is not null)" Variant="Variant.Filled" Color="Color.Primary">@(RenderOptions.Enabled ? "Export erstellen" : "Export vorbereiten")</MudButton>
 }
 @if (_jobs.Count == 0) { <p>Noch keine Aufträge vorhanden.</p> }
 @foreach (var job in _jobs)
@@ -25,6 +29,23 @@
         <MudText Typo="Typo.h6">@job.PlanName · Revision @job.PlanRevision</MudText>
         <p>@job.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") · @Status(job)</p>
         @if (job.Error is not null) { <MudAlert Severity="Severity.Error">@job.Error</MudAlert> }
+        @if (_results.TryGetValue(job.Id, out var result))
+        {
+            @foreach (var warning in result.Targets.SelectMany(t => t.Warnings).Distinct())
+            { <MudAlert Severity="Severity.Warning">@warning</MudAlert> }
+            @foreach (var target in Enum.GetValues<PresentationTarget>())
+            {
+                var rendered = result.Targets[(int)target];
+                <p><a href="@($"/exports/{job.Id}/{target}")" download data-enhance-nav="false">@target herunterladen (@rendered.SlideCount @(rendered.SlideCount == 1 ? "Folie" : "Folien"))</a></p>
+                <details>
+                    <summary>@target – Vorschaubilder</summary>
+                    @for (var slide = 1; slide <= rendered.SlideCount; slide++)
+                    {
+                        <figure><img src="@($"/exports/{job.Id}/{target}/{slide}")" alt="@($"{target}, Folie {slide}")" loading="lazy" style="max-width:100%;height:auto" /><figcaption>Folie @slide</figcaption></figure>
+                    }
+                </details>
+            }
+        }
         @if (job.Status is RenderJobStatus.Queued or RenderJobStatus.Running && !job.CancellationRequested)
         { <MudButton OnClick="@(() => CancelAsync(job.Id))" Disabled="_busy" Color="Color.Error">Auftrag abbrechen</MudButton> }
     </MudPaper>
@@ -34,6 +55,7 @@
     [Parameter] public Guid PlanId { get; set; }
     private Plan? _plan;
     private IReadOnlyList<RenderJob> _jobs = [];
+    private readonly Dictionary<Guid, RenderExecutionResult> _results = [];
     private bool _busy;
     private string? _error;
     private string? _message;
@@ -41,7 +63,7 @@
     private async Task ReloadAsync() => await ExecuteAsync(async () =>
     {
         _plan = await Plans.GetAsync(PlanId);
-        _jobs = await Jobs.ListAsync(PlanId);
+        await LoadJobsAsync();
         if (_plan is null) _error = "Dieser Ablauf ist nicht verfügbar.";
     });
     private async Task EnqueueAsync() => await ExecuteAsync(async () =>
@@ -49,13 +71,20 @@
         if (_plan is null) return;
         await Jobs.EnqueueAsync(PlanId, _plan.Revision);
         _message = "Der gespeicherte Ablauf wurde als unveränderlicher Exportauftrag vorbereitet.";
-        _jobs = await Jobs.ListAsync(PlanId);
+        await LoadJobsAsync();
     });
     private async Task CancelAsync(Guid id) => await ExecuteAsync(async () =>
     {
         _message = await Jobs.CancelAsync(id) ? "Der Auftrag wurde abgebrochen oder sein Abbruch angefordert." : "Der Auftrag ist bereits abgeschlossen.";
-        _jobs = await Jobs.ListAsync(PlanId);
+        await LoadJobsAsync();
     });
+    private async Task LoadJobsAsync()
+    {
+        _jobs = await Jobs.ListAsync(PlanId);
+        _results.Clear();
+        foreach (var job in _jobs.Where(j => j.Status == RenderJobStatus.Succeeded))
+            if (await Jobs.ResultAsync(job.Id) is { } result) _results[job.Id] = result;
+    }
     private async Task ExecuteAsync(Func<Task> action)
     {
         if (_busy) return;
