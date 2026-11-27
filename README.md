@@ -4,7 +4,7 @@ Konverter wird von einer WPF-Anwendung zu einer selbst gehosteten Web-App mit .N
 
 ## Web-App starten
 
-Voraussetzung ist ein stabiles .NET SDK 10.0.404 entsprechend [global.json](./global.json). Auf dem bisherigen Entwicklungsrechner wurde es zusätzlich unter `%LOCALAPPDATA%/Konverter/dotnet` installiert. Das Hilfsskript bevorzugt diese lokale Installation und verwendet sonst `dotnet` aus PATH.
+Das per [global.json](./global.json) festgelegte .NET SDK muss installiert sein. Das Hilfsskript verwendet die private Installation unter `%LOCALAPPDATA%/Konverter/dotnet`, wenn dort genau die gepinnte SDK-Version verfügbar ist; andernfalls verwendet es `dotnet` aus PATH, sodass `global.json` dessen Roll-forward-Regel anwendet.
 
 Beim ersten Start das Administratorkonto konfigurieren. Die Passwortdatei liegt außerhalb des Repositorys und enthält nur das gewünschte Passwort (mindestens zwölf Zeichen mit Groß-/Kleinbuchstaben, Ziffer und Sonderzeichen):
 
@@ -44,7 +44,7 @@ Auf anderen Systemen mit passendem SDK dieselben Argumente direkt mit `dotnet` a
 
 SQLite-Datenbank und Data-Protection-Schlüssel liegen standardmäßig im nicht versionierten `App_Data`-Verzeichnis des Webprojekts. `Storage__DataPath` setzt einen anderen absoluten Datenpfad. Pro Datenverzeichnis ist eine App-Instanz vorgesehen. Schlüssel und Datenbank müssen gemeinsam erhalten bleiben, damit bestehende Anmeldungen nach einem Neustart funktionieren.
 
-Die Anwendung wendet vorhandene EF-Core-Migrationen beim Start an. Vor späteren Schema-Upgrades und jedem Restore die App stoppen und das gesamte Datenverzeichnis einschließlich eventuell vorhandener SQLite-WAL-/SHM-Dateien und Schlüssel konsistent sichern. Container-Daten liegen im benannten Volume; ein Imagewechsel löscht dieses nicht. Der vollständige Backup-/Restore-Nachweis gehört weiterhin zu M13.
+Die Anwendung wendet vorhandene EF-Core-Migrationen beim Start an. Vor späteren Schema-Upgrades und jedem Restore die App stoppen und das gesamte Datenverzeichnis einschließlich eventuell vorhandener SQLite-WAL-/SHM-Dateien und Schlüssel konsistent sichern. Container-Daten liegen im benannten Volume; ein Imagewechsel löscht dieses nicht. Ein Linux-Test mit Wegwerf-Volume hat Plan, Anmeldung und Schlüssel über Neustart und einen vollständigen Archiv-Restore in ein frisches Volume erhalten. Das ersetzt keine dokumentierte Produktions-Backup-Prozedur; deren Betriebsabnahme bleibt Teil von M13.
 
 Für neue Migrationen sind die EF-Werkzeuge festgelegt:
 
@@ -79,7 +79,7 @@ export KONVERTER_ADMIN_PASSWORD_FILE=/absoluter/pfad/admin-password.txt
 docker compose up --build
 ```
 
-Die Beispielkonfiguration startet genau einen Container auf <http://127.0.0.1:8080>. Sie bindet die Passwortdatei als Secret ein und speichert Daten und Schlüssel im Volume `konverter-data` unter `/data`. Der initiale Benutzername ist `admin` und lässt sich mit `KONVERTER_ADMIN_USER` ändern. Das Image enthält Web-App und separaten Worker; Rendering ist standardmäßig deaktiviert. `KONVERTER_RENDERING_ENABLED=true` aktiviert den Dispatcher. Ein ausdrücklich gewünschter Evaluierungsbetrieb lässt sich mit `KONVERTER_RENDERING_ALLOW_EVALUATION=true` aktivieren. Ohne diese Option benötigt der Worker eine passende Lizenz. Das vollständige App-Image und das separate Probeimage wurden unter Docker Desktop/Linux gebaut; ein Containerstart mit persistentem Volume und die Betriebsabnahme stehen noch aus.
+Die Beispielkonfiguration startet genau einen Container auf <http://127.0.0.1:8080>. Sie bindet die Passwortdatei als Secret ein und speichert Daten und Schlüssel im Volume `konverter-data` unter `/data`. Der initiale Benutzername ist `admin` und lässt sich mit `KONVERTER_ADMIN_USER` ändern. Das Dockerfile verwendet das per `global.json` gepinnte SDK 11 zum Bauen; Web-App und Worker zielen weiterhin auf .NET 10 und laufen auf ASP.NET Core 10. Das Build-only-Paket `Microsoft.AspNetCore.App.Internal.Assets` stellt sicher, dass auch das Blazor-Frameworkskript im Linux-Image enthalten ist. Das Image enthält Web-App und separaten Worker; Rendering ist standardmäßig deaktiviert. `KONVERTER_RENDERING_ENABLED=true` aktiviert den Dispatcher. Ein ausdrücklich gewünschter Evaluierungsbetrieb lässt sich mit `KONVERTER_RENDERING_ALLOW_EVALUATION=true` aktivieren. Ohne diese Option benötigt der Worker eine passende Lizenz. Der Linux-Test mit temporärem benanntem Volume hat Planerstellung, Containerneustart ohne Bootstrap-Zugangsdaten sowie Backup und Restore in ein separates Testvolume geprüft. Secret-Handling und Produktionsabnahme bleiben offen.
 
 ## Migration fortsetzen
 
