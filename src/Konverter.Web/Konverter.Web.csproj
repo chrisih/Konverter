@@ -2,5 +2,6 @@
   <ItemGroup>
     <PackageReference Include="MudBlazor" />
     <ProjectReference Include="../Konverter.Core/Konverter.Core.csproj" />
+    <ProjectReference Include="../Konverter.Infrastructure/Konverter.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

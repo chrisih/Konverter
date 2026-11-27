@@ -6,3 +6,14 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       AllowedHosts: "localhost;127.0.0.1"
+      BootstrapAdmin__UserName: "${KONVERTER_ADMIN_USER:-admin}"
+      BootstrapAdmin__PasswordFile: /run/secrets/admin_password
+    volumes:
+      - konverter-data:/data
+    secrets:
+      - admin_password
+volumes:
+  konverter-data:
+secrets:
+  admin_password:
+    file: "${KONVERTER_ADMIN_PASSWORD_FILE:?Setze KONVERTER_ADMIN_PASSWORD_FILE auf die lokale Passwortdatei}"

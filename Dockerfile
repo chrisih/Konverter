@@ -3,6 +3,7 @@ WORKDIR /source
 COPY global.json Directory.Packages.props ./
 COPY src/Directory.Build.props src/
 COPY src/Konverter.Core/Konverter.Core.csproj src/Konverter.Core/
+COPY src/Konverter.Infrastructure/Konverter.Infrastructure.csproj src/Konverter.Infrastructure/
 COPY src/Konverter.Web/Konverter.Web.csproj src/Konverter.Web/
 COPY Konverter/Resources/Eg_All02.evt.zip Konverter/Resources/
 RUN dotnet restore src/Konverter.Web/Konverter.Web.csproj
@@ -11,8 +12,10 @@ RUN dotnet publish src/Konverter.Web/Konverter.Web.csproj -c Release --no-restor
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS final
 WORKDIR /app
+RUN mkdir /data && chown $APP_UID /data
 COPY --from=build /app .
 USER $APP_UID
 ENV ASPNETCORE_HTTP_PORTS=8080
+ENV Storage__DataPath=/data
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Konverter.Web.dll"]

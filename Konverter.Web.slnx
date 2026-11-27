@@ -1,9 +1,11 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Konverter.Core/Konverter.Core.csproj" />
+    <Project Path="src/Konverter.Infrastructure/Konverter.Infrastructure.csproj" />
     <Project Path="src/Konverter.Web/Konverter.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Konverter.Core.Tests/Konverter.Core.Tests.csproj" />
+    <Project Path="tests/Konverter.Integration.Tests/Konverter.Integration.Tests.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,18 @@
+@page "/account/login"
+@model Konverter.Web.Pages.Account.LoginModel
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Anmelden – Konverter</title><link rel="stylesheet" href="/app.css" /></head>
+<body><main class="account-page">
+    <h1>Bei Konverter anmelden</h1>
+    <p>Melde dich an, um Gottesdienstabläufe zu planen.</p>
+    <form method="post">
+        <div asp-validation-summary="All" role="alert"></div>
+        <input type="hidden" asp-for="ReturnUrl" />
+        <label asp-for="UserName">Benutzername</label>
+        <input asp-for="UserName" autocomplete="username" required />
+        <label asp-for="Password">Passwort</label>
+        <input asp-for="Password" type="password" value="" autocomplete="current-password" required />
+        <button type="submit">Anmelden</button>
+    </form>
+</main></body></html>

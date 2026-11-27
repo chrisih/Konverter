@@ -1,0 +1,105 @@
+using Konverter.Core.Planning;
+using Konverter.Infrastructure.Storage;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Konverter.Integration.Tests;
+
+public sealed class SqlitePlanStoreTests : IAsyncLifetime
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "konverter-store-" + Guid.NewGuid().ToString("N"));
+    private ServiceProvider _services = null!;
+    private SqlitePlanStore _store = null!;
+
+    public async Task InitializeAsync()
+    {
+        Directory.CreateDirectory(_root);
+        _services = new ServiceCollection().AddDbContextFactory<AppDbContext>(options =>
+            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_root, "test.db"), Pooling = false }.ToString()))
+            .BuildServiceProvider();
+        await using var db = await _services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await db.Database.MigrateAsync();
+        _store = new(_services.GetRequiredService<IDbContextFactory<AppDbContext>>());
+    }
+
+    public async Task DisposeAsync() { await _services.DisposeAsync(); Directory.Delete(_root, true); }
+
+    [Fact]
+    public async Task SaveAndReopenPreserveAllFieldsOrderAndCreator()
+    {
+        var plan = await _store.CreateAsync("Sonntag", new(2026, 12, 6), "creator");
+        var items = new[]
+        {
+            new PlanItem { Kind = SlideKind.Gemeindelied, Mode = ContentMode.Song, SongSelection = "EG 161, 1-3", Title = "Titel", Content = "ä\nü", Subtitle = "Fuß", Author = "Autor", Copyright = "Copyright" },
+            new PlanItem { Kind = SlideKind.Gebet, Mode = ContentMode.Psalm, PsalmNumber = 726 },
+            new PlanItem { Kind = SlideKind.Bild, Mode = ContentMode.Media, AssetVersionId = Guid.NewGuid() }
+        };
+        var saved = await _store.SaveAsync(plan with { Items = items });
+        var reopened = await new SqlitePlanStore(_services.GetRequiredService<IDbContextFactory<AppDbContext>>()).GetAsync(plan.Id);
+        Assert.NotNull(reopened);
+        Assert.Equal(2, saved.Revision);
+        Assert.Equal(items, reopened.Items);
+        Assert.Equal("creator", reopened.CreatedBy);
+        Assert.Equal(plan.CreatedAtUtc, reopened.CreatedAtUtc);
+        Assert.True(reopened.UpdatedAtUtc >= reopened.CreatedAtUtc);
+        Assert.Equal(new DateOnly(2026, 12, 6), reopened.ServiceDate);
+    }
+
+    [Fact]
+    public async Task ConcurrentEditorsCannotSilentlyOverwriteEachOther()
+    {
+        var original = await _store.CreateAsync("Original", new(2026, 12, 6), "creator");
+        var first = original with { Name = "Bearbeitung A", Items = [new() { Content = "Erhalten" }] };
+        await _store.SaveAsync(first);
+        await Assert.ThrowsAsync<PlanConflictException>(() => _store.SaveAsync(original with { Name = "Veraltet" }));
+        var actual = await _store.GetAsync(original.Id);
+        Assert.Equal("Bearbeitung A", actual!.Name);
+        Assert.Equal("Erhalten", Assert.Single(actual.Items).Content);
+    }
+
+    [Fact]
+    public async Task SimultaneousWritersProduceOneWinner()
+    {
+        var plan = await _store.CreateAsync("Plan", new(2026, 12, 6), "creator");
+        async Task<bool> Write(string name)
+        {
+            try { await _store.SaveAsync(plan with { Name = name }); return true; }
+            catch (PlanConflictException) { return false; }
+        }
+        var results = await Task.WhenAll(Task.Run(() => Write("A")), Task.Run(() => Write("B")));
+        Assert.Single(results, success => success);
+        Assert.Equal(2, (await _store.GetAsync(plan.Id))!.Revision);
+    }
+
+    [Fact]
+    public async Task ChildWriteFailureRollsBackRevisionNameAndPreviousItems()
+    {
+        var other = await _store.CreateAsync("Anderer Plan", new(2026, 12, 6), "creator");
+        var occupiedItem = new PlanItem { Content = "Anderer Inhalt" };
+        await _store.SaveAsync(other with { Items = [occupiedItem] });
+        var original = await _store.CreateAsync("Original", new(2026, 12, 6), "creator");
+        await Assert.ThrowsAsync<DbUpdateException>(() => _store.SaveAsync(original with { Name = "Fehler", Items = [occupiedItem] }));
+        var actual = await _store.GetAsync(original.Id);
+        Assert.Equal("Original", actual!.Name);
+        Assert.Equal(1, actual.Revision);
+        Assert.Empty(actual.Items);
+    }
+
+    [Fact]
+    public async Task CopyGetsIndependentIdsAndArchivePreventsFurtherWrites()
+    {
+        var original = await _store.CreateAsync("Sonntag", new(2026, 12, 6), "creator");
+        original = await _store.SaveAsync(original with { Items = [new() { Content = "Originaltext" }] });
+        var copy = await _store.DuplicateAsync(original.Id, "second-user");
+        Assert.NotEqual(original.Id, copy.Id);
+        Assert.NotEqual(original.Items[0].Id, copy.Items[0].Id);
+        Assert.Equal("Originaltext", copy.Items[0].Content);
+        Assert.Equal("second-user", copy.CreatedBy);
+        await _store.ArchiveAsync(original.Id, original.Revision);
+        await Assert.ThrowsAsync<PlanConflictException>(() => _store.SaveAsync(original));
+        Assert.DoesNotContain(await _store.ListAsync(), p => p.Id == original.Id);
+        Assert.Contains(await _store.ListAsync(archived: true), p => p.Id == original.Id);
+        Assert.Equal(3, (await _store.GetAsync(original.Id))!.Revision);
+    }
+}

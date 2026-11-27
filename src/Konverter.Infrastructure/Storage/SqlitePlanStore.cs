@@ -1,0 +1,118 @@
+using Konverter.Core.Planning;
+using Microsoft.EntityFrameworkCore;
+
+namespace Konverter.Infrastructure.Storage;
+
+public sealed class SqlitePlanStore(IDbContextFactory<AppDbContext> factory) : IPlanStore
+{
+    public async Task<IReadOnlyList<PlanSummary>> ListAsync(bool archived = false, CancellationToken cancellationToken = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        return await db.Plans.AsNoTracking().Where(p => archived ? p.ArchivedAtUtc != null : p.ArchivedAtUtc == null)
+            .OrderByDescending(p => p.ServiceDate).ThenBy(p => p.Name)
+            .Select(p => new PlanSummary(p.Id, p.Name, p.ServiceDate, p.Revision, p.UpdatedAtUtc, p.ArchivedAtUtc))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Plan?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var entity = await db.Plans.AsNoTracking().Include(p => p.Items).SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
+        return entity is null ? null : ToPlan(entity);
+    }
+
+    public async Task<Plan> CreateAsync(string name, DateOnly date, string createdBy, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
+        var now = DateTimeOffset.UtcNow;
+        var entity = new StoredPlan
+        {
+            Id = Guid.NewGuid(), Name = ValidateName(name), ServiceDate = date, Revision = 1,
+            CreatedAtUtc = now, UpdatedAtUtc = now, CreatedBy = createdBy
+        };
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        db.Plans.Add(entity);
+        await db.SaveChangesAsync(cancellationToken);
+        return ToPlan(entity);
+    }
+
+    public async Task<Plan> SaveAsync(Plan plan, CancellationToken cancellationToken = default)
+    {
+        var name = ValidateName(plan.Name);
+        if (plan.Items.Count > 2000 || plan.Items.Select(i => i.Id).Distinct().Count() != plan.Items.Count
+            || plan.Items.Any(i => i.Id == Guid.Empty || !Enum.IsDefined(i.Kind) || !Enum.IsDefined(i.Mode)))
+            throw new ArgumentException("Der Ablauf enthält ungültige oder zu viele Einträge.");
+
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        // Claim the expected revision with one atomic UPDATE before touching any child rows.
+        var changed = await db.Plans.Where(p => p.Id == plan.Id && p.Revision == plan.Revision && p.ArchivedAtUtc == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(p => p.Name, name)
+                .SetProperty(p => p.ServiceDate, plan.ServiceDate)
+                .SetProperty(p => p.Revision, p => p.Revision + 1)
+                .SetProperty(p => p.UpdatedAtUtc, now), cancellationToken);
+        if (changed != 1) throw new PlanConflictException();
+
+        await db.PlanItems.Where(i => i.PlanId == plan.Id).ExecuteDeleteAsync(cancellationToken);
+        db.PlanItems.AddRange(plan.Items.Select((item, position) => new StoredPlanItem
+        {
+            Id = item.Id, PlanId = plan.Id, Position = position, Kind = item.Kind, Mode = item.Mode,
+            Title = item.Title, Content = item.Content, Subtitle = item.Subtitle, Author = item.Author,
+            Copyright = item.Copyright, SongSelection = item.SongSelection, PsalmNumber = item.PsalmNumber,
+            AssetVersionId = item.AssetVersionId
+        }));
+        await db.SaveChangesAsync(cancellationToken);
+        var saved = await db.Plans.AsNoTracking().Include(p => p.Items).SingleAsync(p => p.Id == plan.Id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return ToPlan(saved);
+    }
+
+    public async Task<Plan> DuplicateAsync(Guid id, string createdBy, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var source = await db.Plans.AsNoTracking().Include(p => p.Items).SingleAsync(p => p.Id == id, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        source.Id = Guid.NewGuid();
+        source.Name = source.Name[..Math.Min(source.Name.Length, 192)] + " (Kopie)";
+        source.Revision = 1;
+        source.CreatedAtUtc = source.UpdatedAtUtc = now;
+        source.CreatedBy = createdBy;
+        source.ArchivedAtUtc = null;
+        foreach (var item in source.Items) { item.Id = Guid.NewGuid(); item.PlanId = source.Id; }
+        db.Plans.Add(source);
+        await db.SaveChangesAsync(cancellationToken);
+        return ToPlan(source);
+    }
+
+    public async Task ArchiveAsync(Guid id, long revision, CancellationToken cancellationToken = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        var changed = await db.Plans.Where(p => p.Id == id && p.Revision == revision && p.ArchivedAtUtc == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(p => p.ArchivedAtUtc, now)
+                .SetProperty(p => p.UpdatedAtUtc, now).SetProperty(p => p.Revision, p => p.Revision + 1), cancellationToken);
+        if (changed != 1) throw new PlanConflictException();
+    }
+
+    private static string ValidateName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 200)
+            throw new ArgumentException("Bitte einen Namen mit 1 bis 200 Zeichen eingeben.");
+        return name.Trim();
+    }
+
+    private static Plan ToPlan(StoredPlan entity) => new()
+    {
+        Id = entity.Id, Name = entity.Name, ServiceDate = entity.ServiceDate, Revision = entity.Revision,
+        CreatedAtUtc = entity.CreatedAtUtc, UpdatedAtUtc = entity.UpdatedAtUtc,
+        CreatedBy = entity.CreatedBy, ArchivedAtUtc = entity.ArchivedAtUtc,
+        Items = entity.Items.OrderBy(i => i.Position).Select(i => new PlanItem
+        {
+            Id = i.Id, Kind = i.Kind, Mode = i.Mode, Title = i.Title, Content = i.Content,
+            Subtitle = i.Subtitle, Author = i.Author, Copyright = i.Copyright,
+            SongSelection = i.SongSelection, PsalmNumber = i.PsalmNumber, AssetVersionId = i.AssetVersionId
+        }).ToArray()
+    };
+}

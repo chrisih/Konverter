@@ -1,0 +1,13 @@
+@page "/account/users"
+@model Konverter.Web.Pages.Account.UsersModel
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Benutzer – Konverter</title><link rel="stylesheet" href="/app.css" /></head>
+<body><main class="account-page"><h1>Benutzer verwalten</h1>
+<p><a href="/">Zurück zu den Abläufen</a></p>
+@if (Model.Created) { <p role="status">Das Konto wurde erstellt.</p> }
+<h2>Konto hinzufügen</h2><form method="post"><div asp-validation-summary="All" role="alert"></div>
+<label asp-for="UserName">Benutzername</label><input asp-for="UserName" autocomplete="off" required />
+<label asp-for="Password">Passwort</label><input asp-for="Password" type="password" value="" autocomplete="new-password" minlength="12" required />
+<p>Mindestens 12 Zeichen mit Groß- und Kleinbuchstaben, Ziffer und Sonderzeichen.</p>
+<label asp-for="Role">Rolle</label><select asp-for="Role"><option>Bearbeiter</option><option>Administrator</option></select>
+<button type="submit">Konto erstellen</button></form>
+</main></body></html>

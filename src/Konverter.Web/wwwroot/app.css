@@ -5,3 +5,9 @@ h1 { font-size: 2rem; margin-bottom: .75rem; }
 .slide-preview { white-space: pre-wrap; padding: 1rem; background: #f4f6fa; border-radius: .5rem; }
 .item-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
 #blazor-error-ui { background: #fff3cd; bottom: 0; display: none; padding: 1rem; position: fixed; width: 100%; z-index: 2000; }
+.header-link { color: white; margin-left: 1.25rem; text-decoration: none; }
+.account-page { max-width: 34rem; margin: 4rem auto; padding: 2rem; background: white; border-radius: .75rem; }
+.account-page label { display: block; margin: 1rem 0 .35rem; }
+.account-page input:not([type=hidden]), .account-page select { width: 100%; box-sizing: border-box; padding: .75rem; border: 1px solid #9299a6; border-radius: .3rem; }
+.account-page button { margin-top: 1.5rem; padding: .75rem 1.25rem; background: #594ae2; color: white; border: 0; border-radius: .3rem; cursor: pointer; }
+.validation-summary-errors { color: #b71c1c; }

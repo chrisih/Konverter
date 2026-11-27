@@ -8,7 +8,15 @@
     <MudAppBar Elevation="0" Color="Color.Primary">
         <MudText Typo="Typo.h6">Konverter</MudText>
         <MudSpacer />
-        <MudText Typo="Typo.body2">Gottesdienste gemeinsam vorbereiten</MudText>
+        <AuthorizeView>
+            <Authorized>
+                <a class="header-link" href="/">Abläufe</a>
+                <AuthorizeView Roles="Administrator" Context="adminContext">
+                    <a class="header-link" href="/account/users" data-enhance-nav="false">Benutzer</a>
+                </AuthorizeView>
+                <a class="header-link" href="/account/logout" data-enhance-nav="false">Abmelden</a>
+            </Authorized>
+        </AuthorizeView>
     </MudAppBar>
     <MudMainContent>
         <MudContainer MaxWidth="MaxWidth.Large" Class="py-8">@Body</MudContainer>

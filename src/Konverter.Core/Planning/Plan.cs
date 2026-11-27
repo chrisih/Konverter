@@ -15,6 +15,10 @@ public sealed record Plan
     public string Name { get; init; } = "Neuer Gottesdienst";
     public DateOnly ServiceDate { get; init; } = DateOnly.FromDateTime(DateTime.Today);
     public long Revision { get; init; }
+    public DateTimeOffset CreatedAtUtc { get; init; }
+    public DateTimeOffset UpdatedAtUtc { get; init; }
+    public string CreatedBy { get; init; } = "";
+    public DateTimeOffset? ArchivedAtUtc { get; init; }
     public IReadOnlyList<PlanItem> Items { get; init; } = [];
 }
 

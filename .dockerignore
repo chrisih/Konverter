@@ -8,3 +8,7 @@ TestResults
 artifacts
 **/*.user
 **/*.suo
+**/App_Data
+**/*.db
+**/*.db-shm
+**/*.db-wal

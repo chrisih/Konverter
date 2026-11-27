@@ -1,0 +1,90 @@
+@page "/"
+@attribute [Authorize(Roles = AccountSetup.PlanningRoles)]
+@inject PlanWorkspace Workspace
+@inject NavigationManager Navigation
+@inject ILogger<Plans> Logger
+
+<PageTitle>Abläufe – Konverter</PageTitle>
+<h1>Gottesdienste vorbereiten</h1>
+<p class="intro">Erstelle einen neuen Ablauf oder arbeite an einem gespeicherten Plan weiter.</p>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert> }
+<MudPaper Class="pa-5 mb-5" Elevation="0">
+    <MudTextField T="string" Label="Name des neuen Gottesdienstes" @bind-Value="_name" MaxLength="200" />
+    <MudDatePicker Label="Datum" @bind-Date="_date" DateFormat="dd.MM.yyyy" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="_busy" Class="mt-3">Ablauf erstellen</MudButton>
+</MudPaper>
+<MudSwitch T="bool" @bind-Value="_archived" @bind-Value:after="LoadAsync" Color="Color.Primary">Archivierte Abläufe anzeigen</MudSwitch>
+@if (_plans is null) { <p>Lade Abläufe …</p> }
+else if (_plans.Count == 0) { <p>@(_archived ? "Keine archivierten Abläufe vorhanden." : "Noch keine Abläufe vorhanden.")</p> }
+else
+{
+    @foreach (var plan in _plans)
+    {
+        <MudPaper @key="plan.Id" Class="pa-4 mb-3" Elevation="0">
+            <div class="item-heading">
+                <div><MudText Typo="Typo.h6">@plan.Name</MudText><p>@plan.ServiceDate.ToString("dd.MM.yyyy") · Revision @plan.Revision</p></div>
+                <div>
+                    @if (!_archived) { <MudButton Href="@($"/plans/{plan.Id}")" Color="Color.Primary">Bearbeiten</MudButton> }
+                    <MudButton OnClick="@(() => DuplicateAsync(plan.Id))" Disabled="_busy">Als neuen Plan kopieren</MudButton>
+                    @if (!_archived)
+                    {
+                        @if (_archiveCandidate == plan.Id)
+                        {
+                            <MudButton OnClick="@(() => ArchiveAsync(plan))" Disabled="_busy" Color="Color.Error">Archivieren bestätigen</MudButton>
+                            <MudButton OnClick="@(() => _archiveCandidate = null)">Abbrechen</MudButton>
+                        }
+                        else { <MudButton OnClick="@(() => _archiveCandidate = plan.Id)" Disabled="_busy">Archivieren</MudButton> }
+                    }
+                </div>
+            </div>
+        </MudPaper>
+    }
+}
+
+@code {
+    private IReadOnlyList<PlanSummary>? _plans;
+    private string _name = "Neuer Gottesdienst";
+    private DateTime? _date = DateTime.Today;
+    private bool _archived;
+    private bool _busy;
+    private Guid? _archiveCandidate;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { _plans = await Workspace.ListAsync(_archived); }
+        catch (UnauthorizedAccessException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "Planübersicht konnte nicht geladen werden"); _error = "Die Abläufe konnten nicht geladen werden. Bitte erneut versuchen."; }
+    }
+
+    private async Task CreateAsync() => await RunAsync(async () =>
+    {
+        if (_date is null) throw new ArgumentException("Bitte ein Datum auswählen.");
+        var plan = await Workspace.CreateAsync(_name, DateOnly.FromDateTime(_date.Value));
+        Navigation.NavigateTo($"/plans/{plan.Id}");
+    });
+
+    private async Task DuplicateAsync(Guid id) => await RunAsync(async () =>
+    {
+        var plan = await Workspace.DuplicateAsync(id);
+        Navigation.NavigateTo($"/plans/{plan.Id}");
+    });
+
+    private async Task ArchiveAsync(PlanSummary plan) => await RunAsync(async () =>
+    {
+        await Workspace.ArchiveAsync(plan.Id, plan.Revision);
+        _archiveCandidate = null;
+        await LoadAsync();
+    });
+
+    private async Task RunAsync(Func<Task> operation)
+    {
+        _busy = true; _error = null;
+        try { await operation(); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException or PlanConflictException) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "Planaktion fehlgeschlagen"); _error = "Die Aktion konnte nicht abgeschlossen werden. Bitte erneut versuchen."; }
+        finally { _busy = false; }
+    }
+}

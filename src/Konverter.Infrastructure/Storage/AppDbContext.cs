@@ -1,0 +1,53 @@
+using Konverter.Core.Planning;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace Konverter.Infrastructure.Storage;
+
+public sealed class AppUser : IdentityUser;
+
+public sealed class StoredPlan
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public DateOnly ServiceDate { get; set; }
+    public long Revision { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public DateTimeOffset? ArchivedAtUtc { get; set; }
+    public List<StoredPlanItem> Items { get; set; } = [];
+}
+
+public sealed class StoredPlanItem
+{
+    public Guid Id { get; set; }
+    public Guid PlanId { get; set; }
+    public int Position { get; set; }
+    public SlideKind Kind { get; set; }
+    public ContentMode Mode { get; set; }
+    public string Title { get; set; } = "";
+    public string Content { get; set; } = "";
+    public string Subtitle { get; set; } = "";
+    public string Author { get; set; } = "";
+    public string Copyright { get; set; } = "";
+    public string SongSelection { get; set; } = "";
+    public int? PsalmNumber { get; set; }
+    public Guid? AssetVersionId { get; set; }
+}
+
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser>(options)
+{
+    public DbSet<StoredPlan> Plans => Set<StoredPlan>();
+    public DbSet<StoredPlanItem> PlanItems => Set<StoredPlanItem>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+        builder.Entity<StoredPlan>().Property(p => p.Revision).IsConcurrencyToken();
+        builder.Entity<StoredPlan>().Property(p => p.Name).HasMaxLength(200);
+        builder.Entity<StoredPlan>().HasMany(p => p.Items).WithOne().HasForeignKey(i => i.PlanId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<StoredPlanItem>().HasIndex(i => new { i.PlanId, i.Position });
+    }
+}
