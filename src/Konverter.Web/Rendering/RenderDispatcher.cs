@@ -17,6 +17,7 @@ public sealed class WebRenderOptions
     public bool AllowEvaluation { get; set; }
     public string? LicensePath { get; set; }
     public string? FontDirectory { get; set; }
+    public string? GoogleFontCacheDirectory { get; set; }
 }
 
 public sealed class RenderDispatcher(IServiceScopeFactory scopes, WebRenderOptions options, RenderOutputStore outputs,
@@ -87,7 +88,7 @@ public sealed class RenderDispatcher(IServiceScopeFactory scopes, WebRenderOptio
                     lease.Snapshot with { Targets = [target] }, paths)), cancellation);
                 await new RenderProcessRunner().RunAsync(new(options.DotnetPath, options.WorkerPath,
                     TimeSpan.FromSeconds(options.TimeoutSeconds), (long)options.MaxMemoryMiB * 1024 * 1024,
-                    options.AllowEvaluation, options.LicensePath, options.FontDirectory), inputPath, outputPath,
+                    options.AllowEvaluation, options.LicensePath, options.FontDirectory, options.GoogleFontCacheDirectory), inputPath, outputPath,
                     token => store.RenewAsync(lease.Job.Id, lease.Token, TimeSpan.FromMinutes(2), token), cancellation);
                 var result = JsonSerializer.Deserialize<RenderExecutionResult>(await File.ReadAllTextAsync(Path.Combine(outputPath, "result.json"), cancellation));
                 if (result?.Targets.Count != 1) throw new InvalidDataException("Ein Ausgabeziel fehlt.");

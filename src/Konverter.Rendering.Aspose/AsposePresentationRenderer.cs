@@ -10,6 +10,23 @@ public sealed class AsposePresentationRenderer : IPresentationRenderer
 {
     private const int MaxSlides = 1000;
 
+    public static IReadOnlyList<string> FindMissingFonts(IEnumerable<string> presentationPaths)
+    {
+        var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in presentationPaths.Distinct(StringComparer.Ordinal))
+        {
+            using var presentation = Open(path);
+            // POTX layouts may have no actual slides yet. Materialize placeholders in this disposable
+            // inspection copy, otherwise GetSubstitutions misses fonts used only by future plan slides.
+            foreach (var layout in presentation.LayoutSlides.ToArray()) presentation.Slides.AddEmptySlide(layout);
+            missing.UnionWith(presentation.FontsManager.GetSubstitutions().Select(f => f.OriginalFontName));
+            foreach (var font in presentation.FontsManager.GetFonts())
+                if (presentation.FontsManager.GetFontBytes(font, FontStyleType.Regular) is null)
+                    missing.Add(font.FontName);
+        }
+        return missing.Order(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     public RenderResult Render(RenderRequest request, string outputDirectory)
     {
         var watch = Stopwatch.StartNew();

@@ -70,7 +70,10 @@ try
         requiredFonts.UnionWith(manifest.Fonts);
         var compiled = compiler.Compile(plan, manifest.ToProfile(target));
         if (!compiled.IsValid) throw new InvalidDataException(string.Join("; ", compiled.Issues.Select(i => i.Message)));
+        var fontWarnings = await RenderFontLoader.PrepareAsync(new[] { template }.Concat(sources.Values
+            .Where(a => a.Kind == RenderAssetKind.Presentation).Select(a => a.Path)));
         var result = renderer.Render(new(template, target, compiled.Slides, sources), Path.Combine(output, target.ToString()));
+        result = result with { Warnings = fontWarnings.Concat(result.Warnings).Distinct().ToArray() };
         var expectedSlides = compiled.Slides.Sum(slide => slide.AssetVersionId is { } id && id != imageId ? 2 : 1);
         if (result.SlideCount != expectedSlides || result.PreviewPaths.Count != expectedSlides
             || !File.Exists(result.PresentationPath) || result.PreviewPaths.Any(path => !File.Exists(path)))

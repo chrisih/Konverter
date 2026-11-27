@@ -16,6 +16,16 @@ Ein Container benötigt in der mitgelieferten Compose-Konfiguration bis zu 4 GiB
 
 SQLite, Schlüssel, lokale Medien und Exporte liegen gemeinsam unter `/data`. Ein Datenverzeichnis darf nur von einer App-Instanz verwendet werden. Die Konfiguration enthält keine produktiven Zugangsdaten. Administrator-Passwort, Dropbox-App-Secret und Lizenzdatei als separate schreibgeschützte Dateien einbinden. Schlüssel und Backups vor unberechtigtem Zugriff schützen.
 
+## Fehlende Schriftarten automatisch laden
+
+Vor jedem Export prüft der Worker fehlende Originalfonts in den Vorlagen und allen importierten PowerPoint-Dateien. Er versucht automatisch, die exakte Familie aus dem offiziellen [Google-Fonts-Repository](https://github.com/google/fonts) zu laden. Alle dort für die Familie angegebenen TTF-Dateien, Metadaten und Lizenztexte werden gemeinsam gespeichert. Eigene und eingebettete Schriften sowie vorhandene Systemfonts haben weiter Vorrang; das eigene Fontverzeichnis ergänzt die mitgelieferten Fonts.
+
+Der persistente Cache liegt standardmäßig unter `/data/fonts/google-cache` und ist damit im gemeinsamen Datenbackup enthalten. `Rendering__GoogleFontCacheDirectory` kann ihn verlegen; bei direkten Worker-/Probeläufen heißt die Variable `KONVERTER_GOOGLE_FONT_CACHE`. Erfolgreiche Downloads werden mit SHA-256 geprüft und erst nach vollständigem Download freigegeben. Bereits gespeicherte Familien benötigen keine Internetverbindung und werden nicht automatisch aktualisiert. Für einen bewussten Fontwechsel den betroffenen Cacheeintrag bei gestoppter App entfernen, anschließend erneut exportieren und die Ausgabe prüfen.
+
+Nur der Server lädt herunter; Browser der Nutzer kontaktieren Google dafür nicht. Für neue Familien ist ausgehendes HTTPS zu `raw.githubusercontent.com` erforderlich. Dokumente können keine eigenen Downloadadressen angeben. Der Worker begrenzt Nachladen auf 25 Sekunden und 32 fehlende Familien pro Ziel; einzelne Requests haben acht Sekunden Timeout. Fonts über 16 MiB je Datei oder 64 MiB je Familie werden nicht geladen. Der gesamte Auftrag behält sein Rendering-Zeitlimit.
+
+Nicht bei Google Fonts vorhandene Schriften (etwa proprietäre Officefonts), Netzfehler und gescheiterte Downloads bleiben als Warnungen in den Exportdiagnosen sichtbar. In diesen Fällen rendert der Worker weiterhin mit verfügbaren Ersatzfonts. Auch automatisch geladene Fonts ersetzen die fachliche Kontrolle von Umbruch und Darstellung nicht.
+
 ## Excel-Altimport
 
 Auf der Planübersicht „Excel-Plan importieren“ auswählen. XLSX/XLSM bis 8 MiB werden als Open-XML-Pakete direkt mit begrenztem ZIP-/XML-Parser gelesen; Office, Makroausführung und Formelberechnung sind nicht beteiligt. Das Blatt muss „Ablauf“ heißen. Zuordnung: B Typ, C Inhalt/Medienreferenz, D Titel, E Untertitel/EG-Angabe, F Autor, G Copyright. Die ursprüngliche Zeilennummer bleibt in der Vorschau sichtbar.

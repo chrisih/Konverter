@@ -3,7 +3,8 @@ using System.Diagnostics;
 namespace Konverter.Infrastructure.Rendering;
 
 public sealed record RenderProcessOptions(string DotnetPath, string WorkerPath, TimeSpan Timeout, long MaxMemoryBytes,
-    bool AllowEvaluation = false, string? LicensePath = null, string? FontDirectory = null);
+    bool AllowEvaluation = false, string? LicensePath = null, string? FontDirectory = null,
+    string? GoogleFontCacheDirectory = null);
 public sealed class RenderMemoryLimitException() : InvalidOperationException("Das Rendering hat das Speicherlimit überschritten.");
 
 /// <summary>Runs one native conversion at a time outside the web process.</summary>
@@ -29,6 +30,7 @@ public sealed class RenderProcessRunner
         start.Environment["KONVERTER_ALLOW_EVALUATION"] = options.AllowEvaluation ? "true" : "false";
         if (options.LicensePath is not null) start.Environment["KONVERTER_ASPOSE_LICENSE"] = options.LicensePath;
         if (options.FontDirectory is not null) start.Environment["KONVERTER_FONT_DIRECTORY"] = options.FontDirectory;
+        if (options.GoogleFontCacheDirectory is not null) start.Environment["KONVERTER_GOOGLE_FONT_CACHE"] = options.GoogleFontCacheDirectory;
         using var process = new Process { StartInfo = start };
         if (!process.Start()) throw new InvalidOperationException("Der RenderWorker konnte nicht gestartet werden.");
         // Drain both pipes; retain at most 4 KiB of stderr for server diagnostics.

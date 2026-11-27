@@ -97,6 +97,8 @@ Der separate RenderWorker verwendet Aspose.Slides 26.11 für alle zehn Layouttyp
 
 Pro Lauf entsteht ein eigenes Verzeichnis mit zwei Präsentationen, PNG-Vorschauen und einem JSON-Bericht mit Laufzeit, Speicherhöchststand, benötigten Fonts und Schriftartersetzungen. Der Worker lädt die mitgelieferten Google-Fonts Montserrat und Arimo; Arimo ersetzt Arial nur, wenn Arial nicht verfügbar ist. Für KG Broken Vessels Sketch wird Montserrat als expliziter Ersatz verwendet, da es nicht zu den mitgelieferten Google-Fonts gehört. Beide Fonts stehen unter OFL 1.1; die Lizenztexte liegen bei den Fontdateien. Unter Linux wurden beide Ziele mit je 17 Folien und Vorschauen gerendert. Der frühere PowerPoint-Pixelvergleich wurde noch ohne diese Fonts ausgeführt und ist kein aktueller Font-Nachweis. Historische Office-Ausgaben, der exakte KG-Font und eine lizenzierte Aspose-Engine fehlen weiterhin; daher bleibt M01 offen.
 
+Fehlende Originalfonts werden vor jedem Export automatisch aus dem offiziellen Google-Fonts-Repository nachgeladen, soweit dort verfügbar. Alle Schriftschnitte und Lizenztexte werden persistent unter `/data/fonts/google-cache` gespeichert und anschließend auch offline verwendet. Nicht verfügbare Fonts und Downloadfehler bleiben als Warnungen sichtbar; vorhandene Ersatzfonts bleiben nutzbar. Konfiguration und Grenzen sind in der [Betriebsanleitung](./docs/Betrieb-Web.md#fehlende-schriftarten-automatisch-laden) beschrieben.
+
 Für die wiederholbare Linux-Probe gibt es ein separates [Dockerfile](./Dockerfile.render-probe):
 
 ```shell

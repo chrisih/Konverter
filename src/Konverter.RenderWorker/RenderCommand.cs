@@ -17,15 +17,19 @@ internal static class RenderCommand
             if (!string.IsNullOrWhiteSpace(license)) new License().SetLicense(license);
             if (!new License().IsLicensed() && Environment.GetEnvironmentVariable("KONVERTER_ALLOW_EVALUATION") != "true")
                 throw new InvalidDataException("Keine Renderinglizenz konfiguriert.");
-            RenderFontLoader.LoadConfiguredFonts();
             var renderer = new AsposePresentationRenderer();
             var assets = input.Snapshot.Assets.Where(a => a.Kind == Konverter.Core.Assets.AssetKind.Media)
                 .ToDictionary(a => a.Id, a => new RenderAsset(input.AssetPaths[a.Id], a.MediaType.StartsWith("image/", StringComparison.Ordinal)
                     ? RenderAssetKind.Image : RenderAssetKind.Presentation));
+            var fontWarnings = await RenderFontLoader.PrepareAsync(input.Snapshot.Targets.Select(t => input.AssetPaths[t.TemplateVersionId])
+                .Concat(assets.Values.Where(a => a.Kind == RenderAssetKind.Presentation).Select(a => a.Path)));
             var results = new List<RenderResult>();
             foreach (var target in input.Snapshot.Targets)
-                results.Add(renderer.Render(new(input.AssetPaths[target.TemplateVersionId], target.Target, target.Slides, assets),
-                    Path.Combine(outputPath, target.Target.ToString())));
+            {
+                var result = renderer.Render(new(input.AssetPaths[target.TemplateVersionId], target.Target, target.Slides, assets),
+                    Path.Combine(outputPath, target.Target.ToString()));
+                results.Add(result with { Warnings = fontWarnings.Concat(result.Warnings).Distinct().ToArray() });
+            }
             await File.WriteAllTextAsync(Path.Combine(outputPath, "result.json"), JsonSerializer.Serialize(new RenderExecutionResult(results)));
             return 0;
         }

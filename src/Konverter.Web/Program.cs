@@ -62,6 +62,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<Konverter.Core.Rendering.IRenderJobStore, SqliteRenderJobStore>();
 builder.Services.AddScoped<RenderJobWorkspace>();
 var renderOptions = builder.Configuration.GetSection("Rendering").Get<Konverter.Web.Rendering.WebRenderOptions>() ?? new();
+renderOptions.GoogleFontCacheDirectory ??= Path.Combine(dataPath, "fonts", "google-cache");
 builder.Services.AddSingleton(renderOptions);
 builder.Services.AddSingleton(services => new Konverter.Web.Rendering.RenderOutputStore(dataPath,
     services.GetRequiredService<IDbContextFactory<AppDbContext>>()));
