@@ -6,6 +6,14 @@ Die Web-App und der Worker laufen auf .NET 10; der aktuelle Build verwendet das 
 
 Ein Container benötigt in der mitgelieferten Compose-Konfiguration bis zu 4 GiB RAM, zwei CPUs und maximal 128 Prozesse. Ein Worker erhält standardmäßig 3072 MiB und insgesamt 180 Sekunden pro Auftrag. Beide Ausgabeziele laufen nacheinander in separaten Prozessen. Die Werte wurden mit dem importierten Beispielplan unter Linux geprüft; sie garantieren keine Obergrenze für jeden künftigen Plan. Zu große Aufträge scheitern kontrolliert. Der Worker ist keine Sicherheits-Sandbox.
 
+## Abläufe und Ablaufvorlagen
+
+Der Editor zeigt jeden Ablaufpunkt als kompakte Tabellenzeile mit Typ, direkt bearbeitbarem Titel, Inhalts-/Lied-/Medienübersicht und Aktionen. „Bearbeiten“ öffnet die vollständigen Felder unter der jeweiligen Zeile; „Schließen“ klappt sie wieder zu. Reihenfolge ändern, duplizieren, entfernen und Rückgängig/Wiederholen bleiben verfügbar. Auf schmalen Bildschirmen lässt sich die Tabelle seitlich scrollen.
+
+Für einen wiederkehrenden Gottesdienst den Ablauf zuerst speichern, dann „Als Ablaufvorlage speichern“ öffnen, einen Namen eingeben und „Ablaufvorlage erstellen“ wählen. Übernommen werden Reihenfolge, Texte, Lied-/Psalmauswahl sowie konkrete Medien- und PowerPoint-Vorlagenversionen. In der Übersicht beim Erstellen eines Gottesdienstes Name, Datum und Ablaufvorlage auswählen. Jeder neue Gottesdienst erhält eigene IDs und ist unabhängig von seiner Vorlage. Änderungen wirken nicht rückwirkend auf andere Gottesdienste. Über „Ablaufvorlagen anzeigen“ lassen sich Vorlagen bearbeiten, duplizieren und archivieren. Archivierte Vorlagen werden nicht mehr zur Neuanlage angeboten.
+
+Ablaufvorlagen bestimmen die Reihenfolge und Inhalte; die bestehenden PowerPoint-Vorlagen für Stream und Beamer bestimmen weiterhin die Foliengestaltung. Die Datenbankmigration ergänzt lediglich die Vorlagenkennzeichnung; bestehende Gottesdienste bleiben erhalten. Vor Updates weiterhin den gesamten Datenbestand sichern.
+
 ## Konfiguration und Erststart
 
 1. Administrator-Passwortdatei außerhalb des Repositorys anlegen; `KONVERTER_ADMIN_PASSWORD_FILE` wie in der [README](../README.md) setzen.

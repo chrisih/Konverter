@@ -9,6 +9,7 @@ public sealed class AppUser : IdentityUser;
 
 public sealed class StoredPlan
 {
+    public bool IsTemplate { get; set; }
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public DateOnly ServiceDate { get; set; }

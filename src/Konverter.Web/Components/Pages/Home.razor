@@ -8,11 +8,12 @@
 @inject Konverter.Core.Catalog.ISongCatalog Catalog
 
 <PageTitle>Ablauf planen – Konverter</PageTitle>
-<h1>Gottesdienst planen</h1>
+<h1>@(_plan?.IsTemplate == true ? "Ablaufvorlage bearbeiten" : "Gottesdienst planen")</h1>
 <p class="intro">Stelle den Ablauf aus Texten, Liedern und Psalmen zusammen und kontrolliere die daraus entstehenden Folieninhalte.</p>
 
 <NavigationLock ConfirmExternalNavigation="_dirty" OnBeforeInternalNavigation="ConfirmNavigation" />
 @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert> }
+@if (_templateCreated is not null) { <MudAlert Severity="Severity.Success" Class="mb-4">Ablaufvorlage „@_templateCreated“ erstellt. Sie steht in der Planübersicht zur Auswahl.</MudAlert> }
 @if (_conflict)
 {
     <MudAlert Severity="Severity.Warning" Class="mb-4">Deine Eingaben bleiben erhalten. Das Laden des gespeicherten Stands verwirft diese Eingaben.</MudAlert>
@@ -26,8 +27,13 @@
 else
 {
 <MudButton Href="/" Class="mb-3">Zur Planübersicht</MudButton>
-<MudButton Href="@($"/plans/{Id}/jobs")" Class="mb-3">Exportaufträge</MudButton>
+@if (!_plan.IsTemplate) { <MudButton Href="@($"/plans/{Id}/jobs")" Class="mb-3">Exportaufträge</MudButton> }
 <MudButton OnClick="SaveAsync" Disabled="@(_saving || !_dirty)" Variant="Variant.Filled" Color="Color.Primary" Class="mb-3">@(_saving ? "Speichert …" : "Ablauf speichern")</MudButton>
+<details class="template-save mb-3"><summary>Als Ablaufvorlage speichern</summary>
+    <MudTextField T="string" Label="Name der Ablaufvorlage" @bind-Value="_templateName" MaxLength="200" />
+    <p>Übernimmt den gespeicherten Ablauf einschließlich Texten, Liedern und Dateizuordnungen als unabhängige Vorlage. Änderungen bitte zuerst speichern.</p>
+    <MudButton OnClick="SaveTemplateAsync" Disabled="@(_dirty || _saving)" Color="Color.Primary">Ablaufvorlage erstellen</MudButton>
+</details>
 @if (_dirty && !_saving && !_conflict)
 {
     @if (_discardRequested)
@@ -43,10 +49,10 @@ else
 <MudSwitch T="bool" @bind-Value="_autosave" @bind-Value:after="ScheduleAutosave">Automatisch speichern (nach kurzer Eingabepause)</MudSwitch>
 
 <MudGrid>
-    <MudItem xs="12" md="7">
+    <MudItem xs="12">
         <MudPaper Class="pa-5 mb-4" Elevation="0">
-            <MudTextField T="string" Immediate="true" Label="Name des Gottesdienstes" @bind-Value="_name" @bind-Value:after="MarkDirty" MaxLength="200" />
-            <MudDatePicker Label="Datum" @bind-Date="_date" @bind-Date:after="MarkDirty" DateFormat="dd.MM.yyyy" />
+            <MudTextField T="string" Immediate="true" Label="@(_plan.IsTemplate ? "Name der Ablaufvorlage" : "Name des Gottesdienstes")" @bind-Value="_name" @bind-Value:after="MarkDirty" MaxLength="200" />
+            @if (!_plan.IsTemplate) { <MudDatePicker Label="Datum" @bind-Date="_date" @bind-Date:after="MarkDirty" DateFormat="dd.MM.yyyy" /> }
             <MudSelect T="Guid?" Label="Vorlage Stream" @bind-Value="_streamTemplateId" @bind-Value:after="MarkDirty">
                 @foreach (var template in _assets.Where(a => a.Kind == AssetKind.Template))
                 { <MudSelectItem T="Guid?" Value="@((Guid?)template.Id)">@AssetLabel(template)</MudSelectItem> }
@@ -64,22 +70,29 @@ else
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddItem" Class="mt-3">Ablaufpunkt hinzufügen</MudButton>
         </MudPaper>
 
+        <div class="plan-table-scroll"><table class="plan-table"><caption>Ablaufpunkte in Reihenfolge</caption>
+        <thead><tr><th scope="col">Nr.</th><th scope="col">Typ</th><th scope="col">Titel</th><th scope="col">Inhalt / Auswahl</th><th scope="col">Aktionen</th></tr></thead>
+        <tbody>
         @for (var i = 0; i < _items.Count; i++)
         {
             var index = i;
             var entry = _items[index];
-            <div @key="entry.Id" @ondragover:preventDefault @ondrop="@(() => Drop(entry.Id))">
-            <MudPaper Class="pa-5 mb-4" Elevation="0">
-                <div class="item-heading">
-                    <span draggable="true" @ondragstart="@(() => _dragged = entry.Id)" @ondragend="@(() => _dragged = null)" title="Ablaufpunkt ziehen; alternativ Pfeiltasten-Schaltflächen verwenden" style="cursor:grab">↕</span>
-                    <MudText Typo="Typo.h6">@(index + 1). @entry.Kind</MudText>
-                    <div>
+            <tr @key="entry.Id" @ondragover:preventDefault @ondrop="@(() => Drop(entry.Id))" class="@(_expandedItem == entry.Id ? "selected-row" : "")">
+                <td><span draggable="true" @ondragstart="@(() => _dragged = entry.Id)" @ondragend="@(() => _dragged = null)" title="Ablaufpunkt ziehen; alternativ Pfeiltasten-Schaltflächen verwenden" style="cursor:grab">↕</span> @(index + 1)</td>
+                <td>@entry.Kind</td>
+                <td class="plan-title"><MudTextField T="string" Immediate="true" Label="Titel" Margin="Margin.Dense" @bind-Value="entry.Title" @bind-Value:after="MarkDirty" /></td>
+                <td><span class="plan-content-summary" title="@EntrySummary(entry)">@EntrySummary(entry)</span></td>
+                <td class="plan-row-actions">
+                        <MudButton Size="Size.Small" OnClick="@(() => _expandedItem = _expandedItem == entry.Id ? null : entry.Id)" aria-expanded="@(_expandedItem == entry.Id)">@(_expandedItem == entry.Id ? "Schließen" : "Bearbeiten")</MudButton>
                         <MudButton Size="Size.Small" Disabled="@(index == 0)" OnClick="@(() => Move(index, -1))" aria-label="Ablaufpunkt nach oben">↑</MudButton>
                         <MudButton Size="Size.Small" Disabled="@(index == _items.Count - 1)" OnClick="@(() => Move(index, 1))" aria-label="Ablaufpunkt nach unten">↓</MudButton>
                         <MudButton Size="Size.Small" OnClick="@(() => Duplicate(index))">Duplizieren</MudButton>
                         <MudButton Size="Size.Small" Color="Color.Error" OnClick="@(() => Remove(index))">Entfernen</MudButton>
-                    </div>
-                </div>
+                </td>
+            </tr>
+            @if (_expandedItem == entry.Id)
+            {
+            <tr class="plan-detail-row"><td colspan="5"><div class="plan-entry-details">
                 @if (entry.Kind is SlideKind.Bild or SlideKind.Bildpredigt or SlideKind.Bandlied)
                 {
                     <MudSelect T="Guid?" Label="Medienquelle" @bind-Value="entry.AssetVersionId" @bind-Value:after="MarkDirty">
@@ -116,11 +129,12 @@ else
                 <MudTextField T="string" Immediate="true" Label="Untertitel" @bind-Value="entry.Subtitle" @bind-Value:after="MarkDirty" />
                 <MudTextField T="string" Immediate="true" Label="Autor" @bind-Value="entry.Author" @bind-Value:after="MarkDirty" />
                 <MudTextField T="string" Immediate="true" Label="Copyright" @bind-Value="entry.Copyright" @bind-Value:after="MarkDirty" />
-            </MudPaper>
-            </div>
+            </div></td></tr>
+            }
         }
+        </tbody></table></div>
     </MudItem>
-    <MudItem xs="12" md="5">
+    <MudItem xs="12">
         <MudPaper Class="pa-5" Elevation="0">
             <MudText Typo="Typo.h6">Folieninhalte prüfen</MudText>
             <p class="intro">Diese Textansicht prüft die Aufteilung. Sie zeigt noch keine PowerPoint-Layouts oder Schriftgrößen.</p>
@@ -177,6 +191,22 @@ else
     private readonly Stack<Draft> _redo = [];
     private Draft? _previous;
     private Guid? _dragged;
+    private Guid? _expandedItem;
+    private string _templateName = "Standardgottesdienst";
+    private string EntrySummary(Entry entry) => entry.Automatic
+        ? entry.Kind == SlideKind.Gemeindelied ? entry.Selection : $"Psalm {entry.PsalmNumber}"
+        : entry.AssetVersionId is { } assetId ? _assets.FirstOrDefault(a => a.Id == assetId)?.OriginalName ?? "Medienquelle fehlt"
+        : string.IsNullOrWhiteSpace(entry.Content) ? "–" : entry.Content;
+    private async Task SaveTemplateAsync()
+    {
+        if (_plan is null || _dirty || _saving) return;
+        _saving = true; _error = null;
+        try { var template = await Workspace.SaveAsTemplateAsync(_plan.Id, _plan.Revision, _templateName); _templateCreated = template.Name; }
+        catch (Exception ex) when (ex is ArgumentException or PlanConflictException or UnauthorizedAccessException) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "Ablaufvorlage konnte nicht erstellt werden"); _error = "Die Ablaufvorlage konnte nicht erstellt werden."; }
+        finally { _saving = false; }
+    }
+    private string? _templateCreated;
     private bool _autosave;
     private bool _disposed;
     private CancellationTokenSource? _autosaveDelay;
@@ -297,6 +327,7 @@ else
     private void AddItem()
     {
         _items.Add(new() { Kind = _newKind, Automatic = _newKind == SlideKind.Gemeindelied });
+        _expandedItem = _items[^1].Id;
         MarkDirty();
     }
 

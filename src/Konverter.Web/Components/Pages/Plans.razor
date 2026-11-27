@@ -12,9 +12,15 @@
 <MudPaper Class="pa-5 mb-5" Elevation="0">
     <MudTextField T="string" Label="Name des neuen Gottesdienstes" @bind-Value="_name" MaxLength="200" />
     <MudDatePicker Label="Datum" @bind-Date="_date" DateFormat="dd.MM.yyyy" />
+    <MudSelect T="Guid?" Label="Ablaufvorlage" @bind-Value="_templateId">
+        <MudSelectItem T="Guid?" Value="@((Guid?)null)">Leerer Ablauf</MudSelectItem>
+        @foreach (var template in _templates)
+        { <MudSelectItem T="Guid?" Value="@((Guid?)template.Id)">@template.Name</MudSelectItem> }
+    </MudSelect>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="_busy" Class="mt-3">Ablauf erstellen</MudButton>
 </MudPaper>
 <MudSwitch T="bool" @bind-Value="_archived" @bind-Value:after="LoadAsync" Color="Color.Primary">Archivierte Abläufe anzeigen</MudSwitch>
+<MudSwitch T="bool" @bind-Value="_showTemplates" @bind-Value:after="LoadAsync" Color="Color.Primary">Ablaufvorlagen anzeigen</MudSwitch>
 @if (_plans is null) { <p>Lade Abläufe …</p> }
 else if (_plans.Count == 0) { <p>@(_archived ? "Keine archivierten Abläufe vorhanden." : "Noch keine Abläufe vorhanden.")</p> }
 else
@@ -23,10 +29,10 @@ else
     {
         <MudPaper @key="plan.Id" Class="pa-4 mb-3" Elevation="0">
             <div class="item-heading">
-                <div><MudText Typo="Typo.h6">@plan.Name</MudText><p>@plan.ServiceDate.ToString("dd.MM.yyyy") · Revision @plan.Revision</p></div>
+                <div><MudText Typo="Typo.h6">@plan.Name</MudText><p>@(plan.IsTemplate ? "Ablaufvorlage" : plan.ServiceDate.ToString("dd.MM.yyyy")) · Revision @plan.Revision</p></div>
                 <div>
                     @if (!_archived) { <MudButton Href="@($"/plans/{plan.Id}")" Color="Color.Primary">Bearbeiten</MudButton> }
-                    <MudButton OnClick="@(() => DuplicateAsync(plan.Id))" Disabled="_busy">Als neuen Plan kopieren</MudButton>
+                    <MudButton OnClick="@(() => DuplicateAsync(plan.Id))" Disabled="_busy">@(plan.IsTemplate ? "Vorlage duplizieren" : "Als neuen Plan kopieren")</MudButton>
                     @if (!_archived)
                     {
                         @if (_archiveCandidate == plan.Id)
@@ -44,6 +50,9 @@ else
 
 @code {
     private IReadOnlyList<PlanSummary>? _plans;
+    private IReadOnlyList<PlanSummary> _templates = [];
+    private Guid? _templateId;
+    private bool _showTemplates;
     private string _name = "Neuer Gottesdienst";
     private DateTime? _date = DateTime.Today;
     private bool _archived;
@@ -55,7 +64,13 @@ else
 
     private async Task LoadAsync()
     {
-        try { _plans = await Workspace.ListAsync(_archived); }
+        try
+        {
+            var active = await Workspace.ListAsync();
+            _templates = active.Where(p => p.IsTemplate).ToArray();
+            _plans = (_archived ? await Workspace.ListAsync(true) : active).Where(p => p.IsTemplate == _showTemplates).ToArray();
+            if (_templateId.HasValue && !_templates.Any(p => p.Id == _templateId)) _templateId = null;
+        }
         catch (UnauthorizedAccessException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "Planübersicht konnte nicht geladen werden"); _error = "Die Abläufe konnten nicht geladen werden. Bitte erneut versuchen."; }
     }
@@ -63,7 +78,9 @@ else
     private async Task CreateAsync() => await RunAsync(async () =>
     {
         if (_date is null) throw new ArgumentException("Bitte ein Datum auswählen.");
-        var plan = await Workspace.CreateAsync(_name, DateOnly.FromDateTime(_date.Value));
+        var plan = _templateId is { } templateId
+            ? await Workspace.CreateFromTemplateAsync(templateId, _name, DateOnly.FromDateTime(_date.Value))
+            : await Workspace.CreateAsync(_name, DateOnly.FromDateTime(_date.Value));
         Navigation.NavigateTo($"/plans/{plan.Id}");
     });
 

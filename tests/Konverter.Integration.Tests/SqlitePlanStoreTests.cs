@@ -26,6 +26,33 @@ public sealed class SqlitePlanStoreTests : IAsyncLifetime
     public async Task DisposeAsync() { await _services.DisposeAsync(); Directory.Delete(_root, true); }
 
     [Fact]
+    public async Task ServiceTemplateCreatesIndependentPlansWithChosenDates()
+    {
+        var source = await _store.ImportAsync("Gottesdienst", new(2026, 12, 6),
+            [new() { Kind = SlideKind.Titelfolie, Title = "Willkommen" },
+             new() { Kind = SlideKind.Gemeindelied, Mode = ContentMode.Song, SongSelection = "EG 161, 1-3" }], "author");
+        var template = await _store.SaveAsTemplateAsync(source.Id, source.Revision, "Standardsonntag", "author");
+        Assert.True(template.IsTemplate);
+        Assert.False((await _store.GetAsync(source.Id))!.IsTemplate);
+        Assert.Equal(source.Items.Select(i => i.Title), template.Items.Select(i => i.Title));
+        var plan = await _store.CreateFromTemplateAsync(template.Id, "Dritter Advent", new(2026, 12, 13), "editor");
+        Assert.False(plan.IsTemplate);
+        Assert.Equal("Dritter Advent", plan.Name);
+        Assert.Equal(new DateOnly(2026, 12, 13), plan.ServiceDate);
+        Assert.Equal("editor", plan.CreatedBy);
+        Assert.Equal("EG 161, 1-3", plan.Items[1].SongSelection);
+        Assert.Empty(plan.Items.Select(i => i.Id).Intersect(template.Items.Select(i => i.Id)));
+        await _store.SaveAsync(plan with { Items = [plan.Items[0] with { Title = "Geändert" }] });
+        Assert.Equal(2, (await _store.GetAsync(template.Id))!.Items.Count);
+        Assert.Equal("Willkommen", (await _store.GetAsync(template.Id))!.Items[0].Title);
+        Assert.Contains(await _store.ListAsync(), p => p.Id == template.Id && p.IsTemplate);
+        await Assert.ThrowsAsync<PlanConflictException>(() => _store.SaveAsTemplateAsync(source.Id, source.Revision + 1, "Veraltet", "author"));
+        await Assert.ThrowsAsync<PlanConflictException>(() => _store.CreateFromTemplateAsync(source.Id, "Falsch", new(2026, 12, 13), "editor"));
+        await _store.ArchiveAsync(template.Id, template.Revision);
+        await Assert.ThrowsAsync<PlanConflictException>(() => _store.CreateFromTemplateAsync(template.Id, "Archiviert", new(2026, 12, 13), "editor"));
+    }
+
+    [Fact]
     public async Task ImportIsAtomicAndCreatesIndependentOrderedItems()
     {
         var item = new PlanItem { Kind = SlideKind.Predigt, Content = "Importtext", Title = "Predigt" };

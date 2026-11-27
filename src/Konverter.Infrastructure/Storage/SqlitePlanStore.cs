@@ -31,7 +31,7 @@ public sealed class SqlitePlanStore(IDbContextFactory<AppDbContext> factory) : I
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         return await db.Plans.AsNoTracking().Where(p => archived ? p.ArchivedAtUtc != null : p.ArchivedAtUtc == null)
             .OrderByDescending(p => p.ServiceDate).ThenBy(p => p.Name)
-            .Select(p => new PlanSummary(p.Id, p.Name, p.ServiceDate, p.Revision, p.UpdatedAtUtc, p.ArchivedAtUtc))
+            .Select(p => new PlanSummary(p.Id, p.Name, p.ServiceDate, p.Revision, p.UpdatedAtUtc, p.ArchivedAtUtc, p.IsTemplate))
             .ToListAsync(cancellationToken);
     }
 
@@ -125,6 +125,31 @@ public sealed class SqlitePlanStore(IDbContextFactory<AppDbContext> factory) : I
         if (changed != 1) throw new PlanConflictException();
     }
 
+    public Task<Plan> SaveAsTemplateAsync(Guid id, long revision, string name, string createdBy, CancellationToken cancellationToken = default)
+        => CopyTemplateAsync(id, revision, name, null, createdBy, cancellationToken);
+
+    public Task<Plan> CreateFromTemplateAsync(Guid id, string name, DateOnly date, string createdBy, CancellationToken cancellationToken = default)
+        => CopyTemplateAsync(id, null, name, date, createdBy, cancellationToken);
+
+    private async Task<Plan> CopyTemplateAsync(Guid id, long? revision, string name, DateOnly? date, string createdBy, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
+        name = ValidateName(name);
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var source = await db.Plans.AsNoTracking().Include(p => p.Items)
+            .SingleOrDefaultAsync(p => p.Id == id && p.ArchivedAtUtc == null, cancellationToken);
+        if (source is null || (revision.HasValue && source.Revision != revision) || (!revision.HasValue && !source.IsTemplate))
+            throw new PlanConflictException();
+        source.Id = Guid.NewGuid(); source.Name = name; source.IsTemplate = revision.HasValue;
+        if (date.HasValue) source.ServiceDate = date.Value;
+        source.Revision = 1; source.CreatedBy = createdBy;
+        source.CreatedAtUtc = source.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        foreach (var item in source.Items) { item.Id = Guid.NewGuid(); item.PlanId = source.Id; }
+        db.Plans.Add(source);
+        await db.SaveChangesAsync(cancellationToken);
+        return ToPlan(source);
+    }
+
     private static string ValidateName(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 200)
@@ -136,7 +161,7 @@ public sealed class SqlitePlanStore(IDbContextFactory<AppDbContext> factory) : I
     {
         Id = entity.Id, Name = entity.Name, ServiceDate = entity.ServiceDate, Revision = entity.Revision,
         CreatedAtUtc = entity.CreatedAtUtc, UpdatedAtUtc = entity.UpdatedAtUtc,
-        CreatedBy = entity.CreatedBy, ArchivedAtUtc = entity.ArchivedAtUtc,
+        CreatedBy = entity.CreatedBy, ArchivedAtUtc = entity.ArchivedAtUtc, IsTemplate = entity.IsTemplate,
         StreamTemplateVersionId = entity.StreamTemplateVersionId, BeamerTemplateVersionId = entity.BeamerTemplateVersionId,
         Items = entity.Items.OrderBy(i => i.Position).Select(i => new PlanItem
         {

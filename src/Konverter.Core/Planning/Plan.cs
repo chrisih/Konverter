@@ -13,6 +13,7 @@ public sealed record Plan
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public string Name { get; init; } = "Neuer Gottesdienst";
+    public bool IsTemplate { get; init; }
     public DateOnly ServiceDate { get; init; } = DateOnly.FromDateTime(DateTime.Today);
     public long Revision { get; init; }
     public DateTimeOffset CreatedAtUtc { get; init; }

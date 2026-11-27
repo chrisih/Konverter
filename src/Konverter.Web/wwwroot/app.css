@@ -11,3 +11,16 @@ h1 { font-size: 2rem; margin-bottom: .75rem; }
 .account-page input:not([type=hidden]), .account-page select { width: 100%; box-sizing: border-box; padding: .75rem; border: 1px solid #9299a6; border-radius: .3rem; }
 .account-page button { margin-top: 1.5rem; padding: .75rem 1.25rem; background: #594ae2; color: white; border: 0; border-radius: .3rem; cursor: pointer; }
 .validation-summary-errors { color: #b71c1c; }
+.plan-table-scroll { overflow-x: auto; background: white; }
+.plan-table { width: 100%; border-collapse: collapse; min-width: 850px; }
+.plan-table caption { text-align: left; font-weight: 600; padding: .75rem; }
+.plan-table th, .plan-table td { padding: .4rem .65rem; text-align: left; border-bottom: 1px solid #dce1eb; vertical-align: middle; }
+.plan-table th { background: #edf0f6; }
+.plan-table tbody > tr:nth-child(even) { background: #fafbfe; }
+.plan-table .selected-row { background: #eeebff; }
+.plan-title { min-width: 200px; width: 25%; }
+.plan-content-summary { display: block; max-width: 32ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.plan-row-actions { white-space: nowrap; }
+.plan-row-actions .mud-button-root { min-width: 32px; padding: 4px 7px; }
+.plan-entry-details { padding: 1rem; max-width: 900px; }
+.template-save { max-width: 48rem; }
