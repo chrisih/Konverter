@@ -32,7 +32,7 @@ public sealed class ExportBundleModel(RenderOutputStore outputs) : PageModel
                 }
                 await using var info = zip.CreateEntry("export-info.json").Open();
                 await JsonSerializer.SerializeAsync(info, new { JobId = id, Targets = result.Targets.Select(t => new
-                    { t.EngineVersion, t.Licensed, t.SlideCount, t.Warnings, t.ElapsedSeconds, t.PeakWorkingSetBytes }) }, cancellationToken: cancellation);
+                    { t.EngineVersion, t.Licensed, t.SlideCount, t.Warnings, t.ElapsedSeconds, t.PeakWorkingSetBytes, t.Environment }) }, cancellationToken: cancellation);
             }
             temp.Position = 0;
             Response.Headers.CacheControl = "private, no-store";

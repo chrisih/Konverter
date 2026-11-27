@@ -26,6 +26,8 @@ Nur der Server lädt herunter; Browser der Nutzer kontaktieren Google dafür nic
 
 Nicht bei Google Fonts vorhandene Schriften (etwa proprietäre Officefonts), Netzfehler und gescheiterte Downloads bleiben als Warnungen in den Exportdiagnosen sichtbar. In diesen Fällen rendert der Worker weiterhin mit verfügbaren Ersatzfonts. Auch automatisch geladene Fonts ersetzen die fachliche Kontrolle von Umbruch und Darstellung nicht.
 
+Neue Exportberichte und die Datei `export-info.json` im ZIP enthalten je Ziel die Engineversion, Lizenzstatus, .NET-Laufzeit, Betriebssystem, Architektur sowie die Dateinamen und SHA-256-Prüfsummen der bereitgestellten Fontdateien. Die Herkunft unterscheidet mitgelieferte Fonts, das eigene Fontverzeichnis und den Google-Fonts-Cache. Serverpfade und Zugangsdaten werden dabei nicht ausgegeben. Die Prüfsumme identifiziert den konkreten Dateistand auch bei gleichbleibendem Familiennamen; sie ist keine Aussage über die tatsächlich ausgewählte Schrift pro Textstelle. Systemfonts und eingebettete Dokumentfonts sind in dieser Dateiliste nicht vollständig erfasst; Ersetzungen bleiben separat dokumentiert. Ältere Exporte ohne diese Zusatzdaten bleiben herunterladbar.
+
 ## Excel-Altimport
 
 Auf der Planübersicht „Excel-Plan importieren“ auswählen. XLSX/XLSM bis 8 MiB werden als Open-XML-Pakete direkt mit begrenztem ZIP-/XML-Parser gelesen; Office, Makroausführung und Formelberechnung sind nicht beteiligt. Das Blatt muss „Ablauf“ heißen. Zuordnung: B Typ, C Inhalt/Medienreferenz, D Titel, E Untertitel/EG-Angabe, F Autor, G Copyright. Die ursprüngliche Zeilennummer bleibt in der Vorschau sichtbar.

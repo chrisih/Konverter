@@ -99,6 +99,8 @@ Pro Lauf entsteht ein eigenes Verzeichnis mit zwei Präsentationen, PNG-Vorschau
 
 Fehlende Originalfonts werden vor jedem Export automatisch aus dem offiziellen Google-Fonts-Repository nachgeladen, soweit dort verfügbar. Alle Schriftschnitte und Lizenztexte werden persistent unter `/data/fonts/google-cache` gespeichert und anschließend auch offline verwendet. Nicht verfügbare Fonts und Downloadfehler bleiben als Warnungen sichtbar; vorhandene Ersatzfonts bleiben nutzbar. Konfiguration und Grenzen sind in der [Betriebsanleitung](./docs/Betrieb-Web.md#fehlende-schriftarten-automatisch-laden) beschrieben.
 
+Neue Exportdiagnosen im ZIP dokumentieren zusätzlich die Laufzeitumgebung und SHA-256-Prüfsummen der bereitgestellten Fontdateien, ohne interne Serverpfade auszugeben. Dadurch lassen sich unterschiedliche Fontstände bei der Präsentationsabnahme nachvollziehen.
+
 Für die wiederholbare Linux-Probe gibt es ein separates [Dockerfile](./Dockerfile.render-probe):
 
 ```shell

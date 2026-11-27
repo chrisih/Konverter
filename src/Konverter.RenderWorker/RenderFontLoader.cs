@@ -1,9 +1,11 @@
 using Aspose.Slides;
 using Konverter.Infrastructure.Rendering;
 using Konverter.Rendering.Aspose;
+using Konverter.Core.Rendering;
 
 internal static class RenderFontLoader
 {
+    internal sealed record PreparedFonts(IReadOnlyList<string> Warnings, RenderEnvironment? Environment);
     public static void LoadConfiguredFonts()
     {
         var configuredDirectory = Environment.GetEnvironmentVariable("KONVERTER_FONT_DIRECTORY");
@@ -17,7 +19,7 @@ internal static class RenderFontLoader
         }
     }
 
-    public static async Task<IReadOnlyList<string>> PrepareAsync(IEnumerable<string> presentationPaths)
+    public static async Task<PreparedFonts> PrepareAsync(IEnumerable<string> presentationPaths)
     {
         var cachePath = Environment.GetEnvironmentVariable("KONVERTER_GOOGLE_FONT_CACHE")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Konverter", "google-font-cache");
@@ -56,7 +58,21 @@ internal static class RenderFontLoader
         try { await LoadCacheAsync(cache, localBudget.Token); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         { warnings.Add("Google-Font-Cache konnte nicht vollständig geladen werden."); }
-        return warnings;
+        RenderEnvironment? environment = null;
+        using var diagnosticsBudget = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            var directories = new List<(string Path, string Source)>
+            { (Path.Combine(AppContext.BaseDirectory, "fonts", "google"), "Bundled Google Fonts") };
+            var configured = Environment.GetEnvironmentVariable("KONVERTER_FONT_DIRECTORY");
+            if (!string.IsNullOrWhiteSpace(configured)) directories.Add((configured, "Configured fonts"));
+            foreach (var folder in await cache.GetCachedDirectoriesAsync(diagnosticsBudget.Token))
+                directories.Add((folder, "Google Fonts cache"));
+            environment = await RenderEnvironmentCollector.CaptureAsync(directories, diagnosticsBudget.Token);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or InvalidDataException)
+        { warnings.Add("Die Font-Prüfsummen konnten nicht vollständig erfasst werden."); }
+        return new(warnings, environment);
     }
 
     private static async Task LoadCacheAsync(GoogleFontCache cache, CancellationToken cancellation)

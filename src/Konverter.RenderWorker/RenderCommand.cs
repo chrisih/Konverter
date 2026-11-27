@@ -28,7 +28,8 @@ internal static class RenderCommand
             {
                 var result = renderer.Render(new(input.AssetPaths[target.TemplateVersionId], target.Target, target.Slides, assets),
                     Path.Combine(outputPath, target.Target.ToString()));
-                results.Add(result with { Warnings = fontWarnings.Concat(result.Warnings).Distinct().ToArray() });
+                results.Add(result with { Warnings = fontWarnings.Warnings.Concat(result.Warnings).Distinct().ToArray(),
+                    Environment = fontWarnings.Environment });
             }
             await File.WriteAllTextAsync(Path.Combine(outputPath, "result.json"), JsonSerializer.Serialize(new RenderExecutionResult(results)));
             return 0;

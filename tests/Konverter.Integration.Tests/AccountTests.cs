@@ -61,7 +61,10 @@ public sealed class AccountTests : IAsyncLifetime
             await File.WriteAllBytesAsync(Path.Combine(directory, target.ToString(), "presentation.pptx"), [1, 2, 3]);
             await File.WriteAllBytesAsync(Path.Combine(directory, target.ToString(), "slide-0001.png"), [4, 5, 6]);
         }
-        var result = new Core.Rendering.RenderResult("test-engine", false, 1, "private-server-path", ["private-image-path"], [], 1);
+        var environment = new Core.Rendering.RenderEnvironment("test-runtime", "test-os", "X64",
+            [new("Example.ttf", new string('a', 64), "Google Fonts cache")]);
+        var result = new Core.Rendering.RenderResult("test-engine", false, 1, "private-server-path", ["private-image-path"], [], 1,
+            Environment: environment);
         await File.WriteAllTextAsync(Path.Combine(directory, "result.json"), System.Text.Json.JsonSerializer.Serialize(new Core.Rendering.RenderExecutionResult([result, result])));
         Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync($"/exports/{id}/bundle")).StatusCode);
         await LoginAsync(client, "admin", _password);
@@ -73,7 +76,12 @@ public sealed class AccountTests : IAsyncLifetime
         Assert.NotNull(zip.GetEntry("Konverter-Stream.pptx"));
         Assert.NotNull(zip.GetEntry("Konverter-Beamer.pptx"));
         using var info = new StreamReader(zip.GetEntry("export-info.json")!.Open());
-        Assert.DoesNotContain("private-server-path", await info.ReadToEndAsync());
+        var diagnostics = await info.ReadToEndAsync();
+        Assert.DoesNotContain("private-server-path", diagnostics);
+        using var document = System.Text.Json.JsonDocument.Parse(diagnostics);
+        var exportedEnvironment = document.RootElement.GetProperty("Targets")[0].GetProperty("Environment");
+        Assert.Equal("test-runtime", exportedEnvironment.GetProperty("Framework").GetString());
+        Assert.Equal(new string('a', 64), exportedEnvironment.GetProperty("ProvidedFontFiles")[0].GetProperty("SHA256").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/exports/{Guid.NewGuid()}/bundle")).StatusCode);
     }
 

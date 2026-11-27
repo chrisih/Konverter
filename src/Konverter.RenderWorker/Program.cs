@@ -73,7 +73,8 @@ try
         var fontWarnings = await RenderFontLoader.PrepareAsync(new[] { template }.Concat(sources.Values
             .Where(a => a.Kind == RenderAssetKind.Presentation).Select(a => a.Path)));
         var result = renderer.Render(new(template, target, compiled.Slides, sources), Path.Combine(output, target.ToString()));
-        result = result with { Warnings = fontWarnings.Concat(result.Warnings).Distinct().ToArray() };
+        result = result with { Warnings = fontWarnings.Warnings.Concat(result.Warnings).Distinct().ToArray(),
+            Environment = fontWarnings.Environment };
         var expectedSlides = compiled.Slides.Sum(slide => slide.AssetVersionId is { } id && id != imageId ? 2 : 1);
         if (result.SlideCount != expectedSlides || result.PreviewPaths.Count != expectedSlides
             || !File.Exists(result.PresentationPath) || result.PreviewPaths.Any(path => !File.Exists(path)))
