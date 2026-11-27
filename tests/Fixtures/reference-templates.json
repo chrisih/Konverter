@@ -1,0 +1,398 @@
+{
+    "SchemaVersion":  1,
+    "Templates":  [
+                      {
+                          "File":  "Konverter/Stream_Master.potx",
+                          "SHA256":  "184caf06e81a2f5f3c447605856cbdb4eeb954a6e366dcf76ebaa01fb07cfbcd",
+                          "WidthPt":  960,
+                          "HeightPt":  540,
+                          "Fonts":  [
+                                        "Arial",
+                                        "Montserrat"
+                                    ],
+                          "Layouts":  [
+                                          {
+                                              "Name":  "Titelfolie",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Titel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  595.875
+                                                             },
+                                                             {
+                                                                 "Name":  "Untertitel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  218.75
+                                                             },
+                                                             {
+                                                                 "Name":  "Autor",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "12",
+                                                                 "WidthPt":  724.3333
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Schriftlesung",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Rechteck: abgerundete Ecken 3",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  391.7288
+                                                             },
+                                                             {
+                                                                 "Name":  "Titel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  284.7692
+                                                             },
+                                                             {
+                                                                 "Name":  "Untertitel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  310.0514
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Predigt",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Rechteck: abgerundete Ecken 7",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  391.7288
+                                                             },
+                                                             {
+                                                                 "Name":  "Titel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  284.7692
+                                                             },
+                                                             {
+                                                                 "Name":  "Untertitel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  310.0514
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Bildpredigt",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Rechteck 5",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  405.1947
+                                                             },
+                                                             {
+                                                                 "Name":  "Bild",
+                                                                 "PlaceholderType":  "pic",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  396.8504
+                                                             },
+                                                             {
+                                                                 "Name":  "Rechteck: abgerundete Ecken 2",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  391.7288
+                                                             },
+                                                             {
+                                                                 "Name":  "Titel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  284.7692
+                                                             },
+                                                             {
+                                                                 "Name":  "Untertitel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "12",
+                                                                 "WidthPt":  310.0514
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Bild",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Rechteck 5",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  341.2987
+                                                             },
+                                                             {
+                                                                 "Name":  "Bild",
+                                                                 "PlaceholderType":  "pic",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  336.5871
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Gemeindelied",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Rechteck 8",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  960
+                                                             },
+                                                             {
+                                                                 "Name":  "Rechteck: abgerundete Ecken 12",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  391.7288
+                                                             },
+                                                             {
+                                                                 "Name":  "Titel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  284.7692
+                                                             },
+                                                             {
+                                                                 "Name":  "Untertitel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  310.0514
+                                                             },
+                                                             {
+                                                                 "Name":  "Inhalt",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "12",
+                                                                 "WidthPt":  898.78
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Bandlied",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Rechteck 10",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  417.9739
+                                                             },
+                                                             {
+                                                                 "Name":  "Bild",
+                                                                 "PlaceholderType":  "pic",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  396.8504
+                                                             },
+                                                             {
+                                                                 "Name":  "Rechteck: abgerundete Ecken 6",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  881.0631
+                                                             },
+                                                             {
+                                                                 "Name":  "Autor",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "15",
+                                                                 "WidthPt":  219.5
+                                                             },
+                                                             {
+                                                                 "Name":  "Copyright",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "16",
+                                                                 "WidthPt":  219.5
+                                                             },
+                                                             {
+                                                                 "Name":  "Titel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  284.7692
+                                                             },
+                                                             {
+                                                                 "Name":  "Untertitel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "17",
+                                                                 "WidthPt":  310.0514
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Musikbeitrag",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Rechteck: abgerundete Ecken 3",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  391.7288
+                                                             },
+                                                             {
+                                                                 "Name":  "Titel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  284.7692
+                                                             },
+                                                             {
+                                                                 "Name":  "Untertitel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  310.0514
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Gebet",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Inhalt",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "15",
+                                                                 "WidthPt":  763.0866
+                                                             },
+                                                             {
+                                                                 "Name":  "Rechteck: abgerundete Ecken 2",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  391.7288
+                                                             },
+                                                             {
+                                                                 "Name":  "Titel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  284.7692
+                                                             },
+                                                             {
+                                                                 "Name":  "Untertitel",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  310.0514
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Leer",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Textplatzhalter 2",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  36.375
+                                                             }
+                                                         ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "File":  "Konverter/Beamer_Master.potx",
+                          "SHA256":  "3df0890bc8d0a9d2a6b52116ea7e3fad3a421b7ed1f89d9d3e7e0b64ee513d3b",
+                          "WidthPt":  720,
+                          "HeightPt":  540,
+                          "Fonts":  [
+                                        "Arial",
+                                        "KG Broken Vessels Sketch",
+                                        "Montserrat"
+                                    ],
+                          "Layouts":  [
+                                          {
+                                              "Name":  "Titelfolie",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Textfeld 2",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  617.0146
+                                                             },
+                                                             {
+                                                                 "Name":  "Textfeld 4",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  null,
+                                                                 "WidthPt":  578.6591
+                                                             },
+                                                             {
+                                                                 "Name":  "Inhalt",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  574.125
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Schriftlesung",
+                                              "Shapes":  [
+
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Predigt",
+                                              "Shapes":  [
+
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Bildpredigt",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Bild",
+                                                                 "PlaceholderType":  "pic",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  720
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Gemeindelied",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Inhalt",
+                                                                 "PlaceholderType":  null,
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  710.7682
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Bandlied",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Bild",
+                                                                 "PlaceholderType":  "pic",
+                                                                 "PlaceholderIndex":  "11",
+                                                                 "WidthPt":  720
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Musikbeitrag",
+                                              "Shapes":  [
+
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Gebet",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Inhalt",
+                                                                 "PlaceholderType":  "body",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  706.2857
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Bild",
+                                              "Shapes":  [
+                                                             {
+                                                                 "Name":  "Bild",
+                                                                 "PlaceholderType":  "pic",
+                                                                 "PlaceholderIndex":  "10",
+                                                                 "WidthPt":  720
+                                                             }
+                                                         ]
+                                          },
+                                          {
+                                              "Name":  "Leer",
+                                              "Shapes":  [
+
+                                                         ]
+                                          }
+                                      ]
+                      }
+                  ]
+}

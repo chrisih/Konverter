@@ -1,0 +1,164 @@
+@page "/"
+@inject IPlanCompiler Compiler
+
+<PageTitle>Ablauf planen – Konverter</PageTitle>
+<h1>Gottesdienst planen</h1>
+<p class="intro">Stelle den Ablauf aus Texten, Liedern und Psalmen zusammen und kontrolliere die daraus entstehenden Folieninhalte.</p>
+
+<MudAlert Severity="Severity.Info" Class="mb-6">
+    Erster Migrationsstand: Dieser Entwurf bleibt nur während der geöffneten Sitzung erhalten.
+    Speichern, Medien und PowerPoint-Export folgen in den nächsten Arbeitspaketen.
+</MudAlert>
+
+<MudGrid>
+    <MudItem xs="12" md="7">
+        <MudPaper Class="pa-5 mb-4" Elevation="0">
+            <MudTextField T="string" Label="Name des Gottesdienstes" @bind-Value="_name" />
+            <MudSelect T="SlideKind" Label="Neuen Ablaufpunkt hinzufügen" @bind-Value="_newKind" Class="mt-3">
+                @foreach (var kind in Enum.GetValues<SlideKind>())
+                {
+                    <MudSelectItem T="SlideKind" Value="kind">@kind</MudSelectItem>
+                }
+            </MudSelect>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddItem" Class="mt-3">Ablaufpunkt hinzufügen</MudButton>
+        </MudPaper>
+
+        @for (var i = 0; i < _items.Count; i++)
+        {
+            var index = i;
+            var entry = _items[index];
+            <MudPaper @key="entry.Id" Class="pa-5 mb-4" Elevation="0">
+                <div class="item-heading">
+                    <MudText Typo="Typo.h6">@(index + 1). @entry.Kind</MudText>
+                    <div>
+                        <MudButton Size="Size.Small" Disabled="@(index == 0)" OnClick="@(() => Move(index, -1))" aria-label="Ablaufpunkt nach oben">↑</MudButton>
+                        <MudButton Size="Size.Small" Disabled="@(index == _items.Count - 1)" OnClick="@(() => Move(index, 1))" aria-label="Ablaufpunkt nach unten">↓</MudButton>
+                        <MudButton Size="Size.Small" OnClick="@(() => Duplicate(index))">Duplizieren</MudButton>
+                        <MudButton Size="Size.Small" Color="Color.Error" OnClick="@(() => Remove(index))">Entfernen</MudButton>
+                    </div>
+                </div>
+                @if (entry.Kind is SlideKind.Bild or SlideKind.Bildpredigt or SlideKind.Bandlied)
+                {
+                    <MudAlert Severity="Severity.Warning" Class="mt-3">Die Medienbibliothek ist noch nicht angebunden. Dieser Eintrag kann noch nicht in Folien aufgelöst werden.</MudAlert>
+                }
+                @if (entry.Kind == SlideKind.Gemeindelied)
+                {
+                    <MudSwitch T="bool" @bind-Value="entry.Automatic" Color="Color.Primary">Text aus dem EG-Katalog</MudSwitch>
+                    @if (entry.Automatic)
+                    {
+                        <MudTextField T="string" Label="EG-Nummer und Strophen" HelperText="Zum Beispiel: EG 161, 1-3" @bind-Value="entry.Selection" />
+                    }
+                }
+                @if (entry.Kind == SlideKind.Gebet)
+                {
+                    <MudSwitch T="bool" @bind-Value="entry.Automatic" Color="Color.Primary">Psalm aus dem EG-Katalog</MudSwitch>
+                    @if (entry.Automatic)
+                    {
+                        <MudNumericField T="int?" Label="EG-Psalmnummer" Min="701" @bind-Value="entry.PsalmNumber" />
+                    }
+                }
+                <MudTextField T="string" Label="Titel" @bind-Value="entry.Title" />
+                @if (!entry.Automatic && entry.Kind is not (SlideKind.Bild or SlideKind.Bildpredigt or SlideKind.Bandlied))
+                {
+                    <MudTextField T="string" Label="Inhalt" Lines="4" @bind-Value="entry.Content" />
+                }
+                <MudTextField T="string" Label="Untertitel" @bind-Value="entry.Subtitle" />
+                <MudTextField T="string" Label="Autor" @bind-Value="entry.Author" />
+                <MudTextField T="string" Label="Copyright" @bind-Value="entry.Copyright" />
+            </MudPaper>
+        }
+    </MudItem>
+    <MudItem xs="12" md="5">
+        <MudPaper Class="pa-5" Elevation="0">
+            <MudText Typo="Typo.h6">Folieninhalte prüfen</MudText>
+            <p class="intro">Diese Textansicht prüft die Aufteilung. Sie zeigt noch keine PowerPoint-Layouts oder Schriftgrößen.</p>
+            <MudSelect T="PresentationTarget" Label="Ausgabeziel" @bind-Value="_target">
+                <MudSelectItem T="PresentationTarget" Value="PresentationTarget.Stream">Stream · 16:9</MudSelectItem>
+                <MudSelectItem T="PresentationTarget" Value="PresentationTarget.Beamer">Beamer · 4:3</MudSelectItem>
+            </MudSelect>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Check" Class="my-4">Inhalte aktualisieren</MudButton>
+            @if (_result is not null)
+            {
+                <MudText Typo="Typo.body2" Class="mb-3">@_checkedName · @_checkedTarget · @_result.Slides.Count aufgelöste Folien</MudText>
+                <MudAlert Severity="Severity.Info" Class="mb-3">Stand der letzten Prüfung. Änderungen werden mit „Inhalte aktualisieren“ übernommen.</MudAlert>
+                @foreach (var issue in _result.Issues)
+                {
+                    <MudAlert Severity="Severity.Error" Class="mb-3">Eintrag @(_items.FindIndex(e => e.Id == issue.ItemId) + 1): @issue.Message</MudAlert>
+                }
+                @for (var slideIndex = 0; slideIndex < _result.Slides.Count; slideIndex++)
+                {
+                    var slide = _result.Slides[slideIndex];
+                    <section class="slide-preview mb-3">
+                        <strong>@(slideIndex + 1). @slide.Layout · @slide.Title</strong>
+                        <p>@slide.Content</p>
+                        <small>@slide.Subtitle</small>
+                    </section>
+                }
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private string _name = "Neuer Gottesdienst";
+    private SlideKind _newKind = SlideKind.Gemeindelied;
+    private PresentationTarget _target;
+    private CompilationResult? _result;
+    private string _checkedName = "";
+    private PresentationTarget _checkedTarget;
+    private readonly List<Entry> _items =
+    [
+        new() { Kind = SlideKind.Titelfolie, Title = "Herzlich willkommen", Content = "Wir feiern gemeinsam Gottesdienst." },
+        new() { Kind = SlideKind.Gemeindelied, Automatic = true, Selection = "EG 161, 1-3", Subtitle = "EG 161" }
+    ];
+
+    private void AddItem()
+    {
+        _items.Add(new() { Kind = _newKind, Automatic = _newKind == SlideKind.Gemeindelied });
+        _result = null;
+    }
+
+    private void Move(int index, int offset)
+    {
+        var item = _items[index];
+        _items.RemoveAt(index);
+        _items.Insert(index + offset, item);
+        _result = null;
+    }
+
+    private void Remove(int index) { _items.RemoveAt(index); _result = null; }
+    private void Duplicate(int index) { _items.Insert(index + 1, _items[index] with { Id = Guid.NewGuid() }); _result = null; }
+
+    private void Check()
+    {
+        var plan = new Plan { Name = _name, Items = _items.Select(e => e.ToPlanItem()).ToArray() };
+        // Geometry is read from the inventory of the two versioned reference templates.
+        var profile = ReferenceProfiles.For(_target);
+        _result = Compiler.Compile(plan, profile);
+        _checkedName = _name;
+        _checkedTarget = _target;
+    }
+
+    private sealed record Entry
+    {
+        public Guid Id { get; init; } = Guid.NewGuid();
+        public SlideKind Kind { get; init; }
+        public bool Automatic { get; set; }
+        public string Selection { get; set; } = "";
+        public int? PsalmNumber { get; set; }
+        public string Title { get; set; } = "";
+        public string Content { get; set; } = "";
+        public string Subtitle { get; set; } = "";
+        public string Author { get; set; } = "";
+        public string Copyright { get; set; } = "";
+
+        public PlanItem ToPlanItem() => new()
+        {
+            Id = Id, Kind = Kind, Title = Title, Content = Content, Subtitle = Subtitle,
+            Author = Author, Copyright = Copyright, SongSelection = Selection, PsalmNumber = PsalmNumber,
+            Mode = Kind is SlideKind.Bild or SlideKind.Bildpredigt or SlideKind.Bandlied ? ContentMode.Media
+                : Automatic && Kind == SlideKind.Gemeindelied ? ContentMode.Song
+                : Automatic && Kind == SlideKind.Gebet ? ContentMode.Psalm : ContentMode.Manual
+        };
+    }
+}

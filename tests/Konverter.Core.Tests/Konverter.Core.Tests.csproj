@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <ProjectReference Include="../../src/Konverter.Core/Konverter.Core.csproj" />
+    <Using Include="Xunit" />
+    <None Include="../Fixtures/reference-templates.json" Link="Fixtures/reference-templates.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Konverter/*_Master.potx" Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

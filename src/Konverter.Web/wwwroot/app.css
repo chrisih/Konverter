@@ -1,0 +1,7 @@
+:root { font-family: system-ui, sans-serif; color-scheme: light; }
+body { margin: 0; background: #f4f6fa; }
+h1 { font-size: 2rem; margin-bottom: .75rem; }
+.intro { color: #495366; max-width: 65ch; margin-bottom: 1.5rem; }
+.slide-preview { white-space: pre-wrap; padding: 1rem; background: #f4f6fa; border-radius: .5rem; }
+.item-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+#blazor-error-ui { background: #fff3cd; bottom: 0; display: none; padding: 1rem; position: fixed; width: 100%; z-index: 2000; }

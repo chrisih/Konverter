@@ -1,0 +1,20 @@
+@inherits LayoutComponentBase
+
+<MudThemeProvider />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudLayout>
+    <MudAppBar Elevation="0" Color="Color.Primary">
+        <MudText Typo="Typo.h6">Konverter</MudText>
+        <MudSpacer />
+        <MudText Typo="Typo.body2">Gottesdienste gemeinsam vorbereiten</MudText>
+    </MudAppBar>
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.Large" Class="py-8">@Body</MudContainer>
+    </MudMainContent>
+</MudLayout>
+<div id="blazor-error-ui" role="alert">
+    Die Verbindung zur Anwendung wurde unterbrochen. Ungespeicherte Eingaben können beim Neuladen verloren gehen.
+    <a href="" class="reload">Neu laden</a>
+</div>

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="../../Konverter/Resources/Eg_All02.evt.zip" LogicalName="Konverter.Resources.Eg_All02.evt.zip" />
+  </ItemGroup>
+</Project>

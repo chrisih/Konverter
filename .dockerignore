@@ -1,0 +1,10 @@
+**/bin
+**/obj
+.git
+.vs
+.vscode
+packages
+TestResults
+artifacts
+**/*.user
+**/*.suo

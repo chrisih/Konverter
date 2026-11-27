@@ -1,0 +1,18 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0.404-noble@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS build
+WORKDIR /source
+COPY global.json Directory.Packages.props ./
+COPY src/Directory.Build.props src/
+COPY src/Konverter.Core/Konverter.Core.csproj src/Konverter.Core/
+COPY src/Konverter.Web/Konverter.Web.csproj src/Konverter.Web/
+COPY Konverter/Resources/Eg_All02.evt.zip Konverter/Resources/
+RUN dotnet restore src/Konverter.Web/Konverter.Web.csproj
+COPY src/ src/
+RUN dotnet publish src/Konverter.Web/Konverter.Web.csproj -c Release --no-restore --self-contained false -o /app
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS final
+WORKDIR /app
+COPY --from=build /app .
+USER $APP_UID
+ENV ASPNETCORE_HTTP_PORTS=8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "Konverter.Web.dll"]

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="MudBlazor" />
+    <ProjectReference Include="../Konverter.Core/Konverter.Core.csproj" />
+  </ItemGroup>
+</Project>

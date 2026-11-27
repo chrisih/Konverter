@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Konverter.Core/Konverter.Core.csproj" />
+    <Project Path="src/Konverter.Web/Konverter.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Konverter.Core.Tests/Konverter.Core.Tests.csproj" />
+  </Folder>
+</Solution>
