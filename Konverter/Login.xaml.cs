@@ -28,9 +28,11 @@ namespace Konverter
     #endregion
 
     #region Properties  
-    public string AccessToken { get; private set; }
+    public string? AccessToken { get; private set; }
 
-    public string UserId { get; private set; }
+    public string? UserId { get; private set; }
+
+    public string? Error { get; private set; }
 
     public bool Result { get; private set; }
     #endregion
@@ -94,16 +96,18 @@ namespace Konverter
         OAuth2Response result = DropboxOAuth2Helper.ParseTokenFragment(Browser.Source);
         if (result.State != DBoauth2State)
         {
+          Error = "Dropbox hat eine ungültige Anmeldungsantwort zurückgegeben.";
           return;
         }
 
         this.AccessToken = result.AccessToken;
-        this.Uid = result.Uid;
+        this.UserId = result.Uid;
         this.Result = true;
       }
 
       catch (ArgumentException ex)
       {
+        Error = $"Die Dropbox-Anmeldungsantwort konnte nicht gelesen werden: {ex.Message}";
       }
 
       finally

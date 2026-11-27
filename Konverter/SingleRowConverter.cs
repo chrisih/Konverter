@@ -50,7 +50,7 @@ public class SingleRowConverter
     switch (_layout.Name)
     {
       case Constants.Bandlied:
-        ImportPowerPoint();
+        ImportBandliedPowerPoint();
         break;
       case Constants.Bildpredigt:
         ImportPowerPoint();
@@ -138,6 +138,33 @@ public class SingleRowConverter
     finally
     {
       toImport?.Close();
+    }
+  }
+
+  private void ImportBandliedPowerPoint()
+  {
+    if (!string.IsNullOrWhiteSpace(_content) && File.Exists(_content))
+    {
+      ImportPowerPoint();
+      return;
+    }
+
+    var title = !string.IsNullOrWhiteSpace(_title) ? _title : _content;
+    if (string.IsNullOrWhiteSpace(title))
+    {
+      ImportPowerPoint();
+      return;
+    }
+
+    var originalContent = _content;
+    try
+    {
+      _content = DropboxBandliedService.DownloadByTitle(title);
+      ImportPowerPoint();
+    }
+    finally
+    {
+      _content = originalContent;
     }
   }
 
