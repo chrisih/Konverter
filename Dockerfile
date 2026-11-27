@@ -6,6 +6,8 @@ COPY src/Konverter.Core/Konverter.Core.csproj src/Konverter.Core/
 COPY src/Konverter.Infrastructure/Konverter.Infrastructure.csproj src/Konverter.Infrastructure/
 COPY src/Konverter.Web/Konverter.Web.csproj src/Konverter.Web/
 COPY Konverter/Resources/Eg_All02.evt.zip Konverter/Resources/
+COPY Konverter/Stream_Master.potx Konverter/Stream_Master.potx
+COPY Konverter/Beamer_Master.potx Konverter/Beamer_Master.potx
 RUN dotnet restore src/Konverter.Web/Konverter.Web.csproj
 COPY src/ src/
 RUN dotnet publish src/Konverter.Web/Konverter.Web.csproj -c Release --no-restore --self-contained false -o /app

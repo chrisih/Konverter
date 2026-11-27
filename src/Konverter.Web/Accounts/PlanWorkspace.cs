@@ -8,7 +8,7 @@ namespace Konverter.Web.Accounts;
 /// <summary>Authorizes every operation, including calls from an already established Blazor circuit.</summary>
 public sealed class PlanWorkspace(AuthenticationStateProvider authentication, IServiceScopeFactory scopes, IPlanStore store)
 {
-    private async Task<string> RequireUserAsync()
+    public async Task<string> RequireUserAsync()
     {
         var principal = (await authentication.GetAuthenticationStateAsync()).User;
         if (principal.Identity?.IsAuthenticated != true) throw new UnauthorizedAccessException("Bitte erneut anmelden.");

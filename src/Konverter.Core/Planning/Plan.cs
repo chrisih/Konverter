@@ -19,6 +19,8 @@ public sealed record Plan
     public DateTimeOffset UpdatedAtUtc { get; init; }
     public string CreatedBy { get; init; } = "";
     public DateTimeOffset? ArchivedAtUtc { get; init; }
+    public Guid? StreamTemplateVersionId { get; init; }
+    public Guid? BeamerTemplateVersionId { get; init; }
     public IReadOnlyList<PlanItem> Items { get; init; } = [];
 }
 

@@ -17,6 +17,8 @@ public sealed class StoredPlan
     public DateTimeOffset UpdatedAtUtc { get; set; }
     public string CreatedBy { get; set; } = "";
     public DateTimeOffset? ArchivedAtUtc { get; set; }
+    public Guid? StreamTemplateVersionId { get; set; }
+    public Guid? BeamerTemplateVersionId { get; set; }
     public List<StoredPlanItem> Items { get; set; } = [];
 }
 
@@ -41,6 +43,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
 {
     public DbSet<StoredPlan> Plans => Set<StoredPlan>();
     public DbSet<StoredPlanItem> PlanItems => Set<StoredPlanItem>();
+    public DbSet<StoredAssetVersion> AssetVersions => Set<StoredAssetVersion>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -49,5 +52,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         builder.Entity<StoredPlan>().Property(p => p.Name).HasMaxLength(200);
         builder.Entity<StoredPlan>().HasMany(p => p.Items).WithOne().HasForeignKey(i => i.PlanId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<StoredPlanItem>().HasIndex(i => new { i.PlanId, i.Position });
+        builder.Entity<StoredAssetVersion>().HasIndex(a => a.LogicalAssetId);
+        builder.Entity<StoredAssetVersion>().HasIndex(a => a.StorageKey).IsUnique();
+        builder.Entity<StoredPlanItem>().HasOne<StoredAssetVersion>().WithMany().HasForeignKey(i => i.AssetVersionId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<StoredPlan>().HasOne<StoredAssetVersion>().WithMany().HasForeignKey(p => p.StreamTemplateVersionId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<StoredPlan>().HasOne<StoredAssetVersion>().WithMany().HasForeignKey(p => p.BeamerTemplateVersionId).OnDelete(DeleteBehavior.Restrict);
     }
 }

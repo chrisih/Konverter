@@ -81,6 +81,53 @@ namespace Konverter.Infrastructure.Storage.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredAssetVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ByteLength")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("CreatedAtUtcTicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("LogicalAssetId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SHA256")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TemplateJson")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LogicalAssetId");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique();
+
+                    b.ToTable("AssetVersions");
+                });
+
             modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredPlan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -88,6 +135,9 @@ namespace Konverter.Infrastructure.Storage.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset?>("ArchivedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("BeamerTemplateVersionId")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
@@ -109,10 +159,17 @@ namespace Konverter.Infrastructure.Storage.Migrations
                     b.Property<DateOnly>("ServiceDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("StreamTemplateVersionId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BeamerTemplateVersionId");
+
+                    b.HasIndex("StreamTemplateVersionId");
 
                     b.ToTable("Plans");
                 });
@@ -166,6 +223,8 @@ namespace Konverter.Infrastructure.Storage.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AssetVersionId");
 
                     b.HasIndex("PlanId", "Position");
 
@@ -300,8 +359,26 @@ namespace Konverter.Infrastructure.Storage.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredPlan", b =>
+                {
+                    b.HasOne("Konverter.Infrastructure.Storage.StoredAssetVersion", null)
+                        .WithMany()
+                        .HasForeignKey("BeamerTemplateVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Konverter.Infrastructure.Storage.StoredAssetVersion", null)
+                        .WithMany()
+                        .HasForeignKey("StreamTemplateVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredPlanItem", b =>
                 {
+                    b.HasOne("Konverter.Infrastructure.Storage.StoredAssetVersion", null)
+                        .WithMany()
+                        .HasForeignKey("AssetVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Konverter.Infrastructure.Storage.StoredPlan", null)
                         .WithMany("Items")
                         .HasForeignKey("PlanId")

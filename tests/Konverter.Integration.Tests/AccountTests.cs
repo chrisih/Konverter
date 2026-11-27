@@ -171,6 +171,23 @@ public sealed class AccountTests : IAsyncLifetime
         public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(principal));
     }
 
+    [Fact]
+    public async Task FileDownloadsRequireAuthenticationAndPreserveExactBytes()
+    {
+        using var client = _app.Client();
+        _ = _app.Services;
+        using var scope = _app.Services.CreateScope();
+        var assets = scope.ServiceProvider.GetRequiredService<Core.Assets.IAssetStore>();
+        var template = Assert.Single(await assets.ListAsync(), a => a.OriginalName == "Stream_Master.potx");
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync($"/files/{template.Id}")).StatusCode);
+        await LoginAsync(client, "admin", _password);
+        var response = await client.GetAsync($"/files/{template.Id}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(template.ByteLength, (await response.Content.ReadAsByteArrayAsync()).LongLength);
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/files/{Guid.NewGuid()}")).StatusCode);
+    }
+
     private static string Token(string html)
     {
         var match = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");

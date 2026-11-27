@@ -3,6 +3,7 @@
 @inject PlanWorkspace Workspace
 @inject ILogger<Home> Logger
 @inject IPlanCompiler Compiler
+@inject AssetWorkspace AssetsWorkspace
 
 <PageTitle>Ablauf planen – Konverter</PageTitle>
 <h1>Gottesdienst planen</h1>
@@ -40,6 +41,14 @@ else
         <MudPaper Class="pa-5 mb-4" Elevation="0">
             <MudTextField T="string" Immediate="true" Label="Name des Gottesdienstes" @bind-Value="_name" @bind-Value:after="MarkDirty" MaxLength="200" />
             <MudDatePicker Label="Datum" @bind-Date="_date" @bind-Date:after="MarkDirty" DateFormat="dd.MM.yyyy" />
+            <MudSelect T="Guid?" Label="Vorlage Stream" @bind-Value="_streamTemplateId" @bind-Value:after="MarkDirty">
+                @foreach (var template in _assets.Where(a => a.Kind == AssetKind.Template))
+                { <MudSelectItem T="Guid?" Value="@((Guid?)template.Id)">@AssetLabel(template)</MudSelectItem> }
+            </MudSelect>
+            <MudSelect T="Guid?" Label="Vorlage Beamer" @bind-Value="_beamerTemplateId" @bind-Value:after="MarkDirty">
+                @foreach (var template in _assets.Where(a => a.Kind == AssetKind.Template))
+                { <MudSelectItem T="Guid?" Value="@((Guid?)template.Id)">@AssetLabel(template)</MudSelectItem> }
+            </MudSelect>
             <MudSelect T="SlideKind" Label="Neuen Ablaufpunkt hinzufügen" @bind-Value="_newKind" Class="mt-3">
                 @foreach (var kind in Enum.GetValues<SlideKind>())
                 {
@@ -65,7 +74,12 @@ else
                 </div>
                 @if (entry.Kind is SlideKind.Bild or SlideKind.Bildpredigt or SlideKind.Bandlied)
                 {
-                    <MudAlert Severity="Severity.Warning" Class="mt-3">Die Medienbibliothek ist noch nicht angebunden. Dieser Eintrag kann noch nicht in Folien aufgelöst werden.</MudAlert>
+                    <MudSelect T="Guid?" Label="Medienquelle" @bind-Value="entry.AssetVersionId" @bind-Value:after="MarkDirty">
+                        <MudSelectItem T="Guid?" Value="@((Guid?)null)">Bitte eine Datei auswählen</MudSelectItem>
+                        @foreach (var media in _assets.Where(a => a.Kind == AssetKind.Media))
+                        { <MudSelectItem T="Guid?" Value="@((Guid?)media.Id)">@AssetLabel(media)</MudSelectItem> }
+                    </MudSelect>
+                    <p>Dateien kannst du unter „Medien und Vorlagen“ hochladen. Fremde Präsentationen werden beim späteren Export in Bildfolien aufgelöst.</p>
                 }
                 @if (entry.Kind == SlideKind.Gemeindelied)
                 {
@@ -144,6 +158,10 @@ else
     private string? _error;
     private long _editVersion;
     private readonly List<Entry> _items = [];
+    private IReadOnlyList<AssetVersion> _assets = [];
+    private Guid? _streamTemplateId;
+    private Guid? _beamerTemplateId;
+    private static string AssetLabel(AssetVersion asset) => $"{asset.OriginalName} · {asset.CreatedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm:ss}";
 
     protected override Task OnParametersSetAsync() => _plan?.Id == Id ? Task.CompletedTask : ReloadAsync();
 
@@ -154,6 +172,9 @@ else
             var plan = await Workspace.GetAsync(Id);
             if (plan is null || plan.ArchivedAtUtc is not null) { _plan = null; _error = "Dieser Ablauf ist nicht verfügbar oder bereits archiviert."; return; }
             _plan = plan; _name = plan.Name; _date = plan.ServiceDate.ToDateTime(TimeOnly.MinValue);
+            _assets = await AssetsWorkspace.ListAsync();
+            _streamTemplateId = plan.StreamTemplateVersionId ?? _assets.FirstOrDefault(a => a.Kind == AssetKind.Template && a.OriginalName == "Stream_Master.potx")?.Id;
+            _beamerTemplateId = plan.BeamerTemplateVersionId ?? _assets.FirstOrDefault(a => a.Kind == AssetKind.Template && a.OriginalName == "Beamer_Master.potx")?.Id;
             _items.Clear();
             _items.AddRange(plan.Items.Select(i => new Entry
             {
@@ -162,6 +183,7 @@ else
                 AssetVersionId = i.AssetVersionId, Automatic = i.Mode is ContentMode.Song or ContentMode.Psalm
             }));
             _dirty = _conflict = _navigationBlocked = _discardRequested = false; _result = null; _error = null;
+            _dirty = _streamTemplateId != plan.StreamTemplateVersionId || _beamerTemplateId != plan.BeamerTemplateVersionId;
         }
         catch (UnauthorizedAccessException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "Ablauf konnte nicht geladen werden"); _error = "Der Ablauf konnte nicht geladen werden. Vorhandene Eingaben bleiben erhalten. Bitte erneut versuchen."; }
@@ -181,7 +203,8 @@ else
         if (_date is null) { _error = "Bitte ein Datum auswählen."; return; }
         _saving = true; _error = null;
         var version = _editVersion;
-        var snapshot = _plan with { Name = _name, ServiceDate = DateOnly.FromDateTime(_date.Value), Items = _items.Select(e => e.ToPlanItem()).ToArray() };
+        var snapshot = _plan with { Name = _name, ServiceDate = DateOnly.FromDateTime(_date.Value), Items = _items.Select(e => e.ToPlanItem()).ToArray(),
+            StreamTemplateVersionId = _streamTemplateId, BeamerTemplateVersionId = _beamerTemplateId };
         try { _plan = await Workspace.SaveAsync(snapshot); _dirty = _editVersion != version; _conflict = false; _navigationBlocked = false; }
         catch (PlanConflictException ex) { _error = ex.Message; _conflict = true; }
         catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException) { _error = ex.Message; }
@@ -209,8 +232,10 @@ else
     private void Check()
     {
         var plan = new Plan { Name = _name, Items = _items.Select(e => e.ToPlanItem()).ToArray() };
-        // Geometry is read from the inventory of the two versioned reference templates.
-        var profile = ReferenceProfiles.For(_target);
+        var templateId = _target == PresentationTarget.Stream ? _streamTemplateId : _beamerTemplateId;
+        var template = _assets.FirstOrDefault(a => a.Id == templateId)?.Template;
+        if (template is null) { _error = "Bitte eine Vorlage für das gewählte Ausgabeziel auswählen."; _result = null; return; }
+        var profile = template.ToProfile(_target);
         _result = Compiler.Compile(plan, profile);
         _checkedName = _name;
         _checkedTarget = _target;

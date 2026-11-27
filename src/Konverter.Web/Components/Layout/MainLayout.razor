@@ -11,6 +11,7 @@
         <AuthorizeView>
             <Authorized>
                 <a class="header-link" href="/">Abläufe</a>
+                <a class="header-link" href="/assets">Medien und Vorlagen</a>
                 <AuthorizeView Roles="Administrator" Context="adminContext">
                     <a class="header-link" href="/account/users" data-enhance-nav="false">Benutzer</a>
                 </AuthorizeView>

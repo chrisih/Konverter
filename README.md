@@ -34,8 +34,10 @@ Auf anderen Systemen mit passendem SDK dieselben Argumente direkt mit `dotnet` a
 - Manuelle Texte sowie automatische Lied- und Psalmauflösung aus dem bisherigen eingebetteten EVT-Katalog.
 - Textuelle Kontrolle der Folienaufteilung für Stream und Beamer; noch keine visuelle PowerPoint-Vorschau.
 - Validierung fehlender Medien, nicht vorhandener Strophen und unbekannter Layouts.
+- Medienbibliothek mit unveränderlichen Versionen für PNG/JPEG, PPT/PPTX und POTX/PPTX-Vorlagen; geschützte Downloads und konkrete Zuordnung im Plan.
+- Vorlagenprüfung direkt aus Open XML: Folienmaße, Layouts, Platzhalter und Schriftarten. Beide Originalvorlagen werden beim ersten Start übernommen.
 
-**Speichern erfolgt über „Ablauf speichern“; Auto-Speichern ist noch nicht aktiv.** Noch nicht gespeichert eingegebene Änderungen können beim Schließen der Sitzung verloren gehen; beim Verlassen wird gewarnt. Medienbibliothek, Dropbox-Webanbindung und PPTX-Export sind noch nicht implementiert. Die Beispiel-Compose-Konfiguration bindet ausschließlich an die lokale Netzwerkschnittstelle; die vollständige Betriebsabnahme steht noch aus.
+**Speichern erfolgt über „Ablauf speichern“; Auto-Speichern ist noch nicht aktiv.** Noch nicht gespeichert eingegebene Änderungen können beim Schließen der Sitzung verloren gehen; beim Verlassen wird gewarnt. Dropbox-Webanbindung und PPTX-Export aus der Oberfläche fehlen noch. Die Beispiel-Compose-Konfiguration bindet ausschließlich an die lokale Netzwerkschnittstelle; die vollständige Betriebsabnahme steht noch aus.
 
 ## Daten und Migrationen
 
@@ -78,4 +80,26 @@ Die Beispielkonfiguration startet genau einen Container auf <http://127.0.0.1:80
 
 ## Migration fortsetzen
 
-Der [Migrationsplan](./docs/Migrationsplan-Web-Net10.md) definiert Architektur und Abnahme. Das [Umsetzungsprotokoll](./docs/Umsetzungsprotokoll-Web.md) hält erledigte Schritte, tatsächliche Prüfungen und offene Voraussetzungen fest. Nächster Schwerpunkt ist M01: Rendering mit den realen Vorlagen im Zielcontainer nachweisen. Anschließend folgen versionierte Vorlagen/Medien und der Präsentationsadapter.
+Der [Migrationsplan](./docs/Migrationsplan-Web-Net10.md) definiert Architektur und Abnahme. Das [Umsetzungsprotokoll](./docs/Umsetzungsprotokoll-Web.md) hält erledigte Schritte, tatsächliche Prüfungen und offene Voraussetzungen fest. Nächster Schwerpunkt ist M01: Rendering mit den realen Vorlagen im Zielcontainer nachweisen. Danach folgen dauerhafte Renderaufträge und Export/Vorschau in der Weboberfläche.
+
+## Rendering ohne Office erproben
+
+Der separate RenderWorker erprobt Aspose.Slides 26.11 für alle zehn Layouttypen, Lied-/Psalmtexte und importierte PPTX/PPT/PNG-Dateien. Die Web-App enthält diese Engine noch nicht. Ohne Lizenz läuft die Probe mit Einschränkungen und Wasserzeichen; eine Produktionsentscheidung ist damit nicht getroffen.
+
+```powershell
+./tools/Invoke-Dotnet.ps1 run --project src/Konverter.RenderWorker -c Release -- probe . artifacts/render-probe
+```
+
+Pro Lauf entsteht ein eigenes Verzeichnis mit zwei Präsentationen, PNG-Vorschauen und einem JSON-Bericht mit Laufzeit, Speicherhöchststand und Schriftartersetzungen. Unter Windows wurden je 17 Folien und Vorschauen erfolgreich erzeugt. Der visuelle Vergleich mit Office und die Linux-Abnahme stehen aus. Insbesondere fehlte bei der Probe „KG Broken Vessels Sketch“.
+
+Für die noch ausstehende Linux-Probe gibt es ein separates [Dockerfile](./Dockerfile.render-probe):
+
+```shell
+docker build -f Dockerfile.render-probe -t konverter-render-probe .
+docker volume create konverter-render-probe
+docker run --rm -v konverter-render-probe:/out konverter-render-probe
+```
+
+Erforderliche Schriftdateien können schreibgeschützt nach `/fonts` gemountet und über `KONVERTER_FONT_DIRECTORY=/fonts` geladen werden. Eine vorhandene passende Lizenz lässt sich schreibgeschützt einbinden und über `KONVERTER_ASPOSE_LICENSE=/license/Aspose.Slides.lic` laden. Rechte zur Nutzung der Schriftdateien und Lizenz müssen vorliegen. Der Probecontainer ist noch nicht lokal gebaut oder ausgeführt worden.
+
+Uploads sind auf 32 MiB begrenzt. Vorlagen und PPTX werden auf Paketstruktur, Makros und externe Beziehungen geprüft; Bilder auf Signatur, Header und Größenbegrenzung. Das ersetzt keine vollständige Bilddecodierung. Legacy-PPT wird beim Upload zunächst auf den OLE-Dateirahmen geprüft und erst durch den Renderer vollständig geöffnet. Hochgeladene Dateien liegen gemeinsam mit der Datenbank und den Schlüsseln im Datenverzeichnis und gehören ins Backup. Neue Dateiversionen ändern bestehende Pläne nicht; eine Löschfunktion gibt es bisher nicht.

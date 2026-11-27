@@ -29,11 +29,18 @@ public sealed class SqlitePlanStoreTests : IAsyncLifetime
     public async Task SaveAndReopenPreserveAllFieldsOrderAndCreator()
     {
         var plan = await _store.CreateAsync("Sonntag", new(2026, 12, 6), "creator");
+        var assetId = Guid.NewGuid();
+        await using (var db = await _services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            db.AssetVersions.Add(new() { Id = assetId, LogicalAssetId = Guid.NewGuid(), Kind = Core.Assets.AssetKind.Media,
+                StorageKey = "metadata-only-test.png", MediaType = "image/png" });
+            await db.SaveChangesAsync();
+        }
         var items = new[]
         {
             new PlanItem { Kind = SlideKind.Gemeindelied, Mode = ContentMode.Song, SongSelection = "EG 161, 1-3", Title = "Titel", Content = "ä\nü", Subtitle = "Fuß", Author = "Autor", Copyright = "Copyright" },
             new PlanItem { Kind = SlideKind.Gebet, Mode = ContentMode.Psalm, PsalmNumber = 726 },
-            new PlanItem { Kind = SlideKind.Bild, Mode = ContentMode.Media, AssetVersionId = Guid.NewGuid() }
+            new PlanItem { Kind = SlideKind.Bild, Mode = ContentMode.Media, AssetVersionId = assetId }
         };
         var saved = await _store.SaveAsync(plan with { Items = items });
         var reopened = await new SqlitePlanStore(_services.GetRequiredService<IDbContextFactory<AppDbContext>>()).GetAsync(plan.Id);

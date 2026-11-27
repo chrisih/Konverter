@@ -1,5 +1,6 @@
 using Konverter.Core.Planning;
 using Microsoft.EntityFrameworkCore;
+using Konverter.Core.Assets;
 
 namespace Konverter.Infrastructure.Storage;
 
@@ -45,12 +46,20 @@ public sealed class SqlitePlanStore(IDbContextFactory<AppDbContext> factory) : I
 
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var mediaIds = plan.Items.Where(i => i.AssetVersionId.HasValue).Select(i => i.AssetVersionId!.Value).Distinct().ToArray();
+        if (await db.AssetVersions.CountAsync(a => mediaIds.Contains(a.Id) && a.Kind == AssetKind.Media, cancellationToken) != mediaIds.Length)
+            throw new ArgumentException("Mindestens eine Medienzuordnung ist ungültig.");
+        var templateIds = new[] { plan.StreamTemplateVersionId, plan.BeamerTemplateVersionId }.OfType<Guid>().Distinct().ToArray();
+        if (await db.AssetVersions.CountAsync(a => templateIds.Contains(a.Id) && a.Kind == AssetKind.Template, cancellationToken) != templateIds.Length)
+            throw new ArgumentException("Mindestens eine Vorlagenzuordnung ist ungültig.");
         var now = DateTimeOffset.UtcNow;
         // Claim the expected revision with one atomic UPDATE before touching any child rows.
         var changed = await db.Plans.Where(p => p.Id == plan.Id && p.Revision == plan.Revision && p.ArchivedAtUtc == null)
             .ExecuteUpdateAsync(update => update.SetProperty(p => p.Name, name)
                 .SetProperty(p => p.ServiceDate, plan.ServiceDate)
                 .SetProperty(p => p.Revision, p => p.Revision + 1)
+                .SetProperty(p => p.StreamTemplateVersionId, plan.StreamTemplateVersionId)
+                .SetProperty(p => p.BeamerTemplateVersionId, plan.BeamerTemplateVersionId)
                 .SetProperty(p => p.UpdatedAtUtc, now), cancellationToken);
         if (changed != 1) throw new PlanConflictException();
 
@@ -108,6 +117,7 @@ public sealed class SqlitePlanStore(IDbContextFactory<AppDbContext> factory) : I
         Id = entity.Id, Name = entity.Name, ServiceDate = entity.ServiceDate, Revision = entity.Revision,
         CreatedAtUtc = entity.CreatedAtUtc, UpdatedAtUtc = entity.UpdatedAtUtc,
         CreatedBy = entity.CreatedBy, ArchivedAtUtc = entity.ArchivedAtUtc,
+        StreamTemplateVersionId = entity.StreamTemplateVersionId, BeamerTemplateVersionId = entity.BeamerTemplateVersionId,
         Items = entity.Items.OrderBy(i => i.Position).Select(i => new PlanItem
         {
             Id = i.Id, Kind = i.Kind, Mode = i.Mode, Title = i.Title, Content = i.Content,

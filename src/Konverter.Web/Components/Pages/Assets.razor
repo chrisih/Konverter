@@ -1,0 +1,62 @@
+@page "/assets"
+@attribute [Authorize(Roles = AccountSetup.PlanningRoles)]
+@inject AssetWorkspace Workspace
+@inject ILogger<Assets> Logger
+
+<PageTitle>Medien und Vorlagen – Konverter</PageTitle>
+<h1>Medien und Vorlagen</h1>
+<p class="intro">Lade Bilder, Präsentationen und Vorlagen hoch. Jeder Upload ist eine unveränderliche Version; bestehende Pläne behalten ihre bisherige Dateizuordnung.</p>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert> }
+@if (_message is not null) { <MudAlert Severity="Severity.Success" Class="mb-4">@_message</MudAlert> }
+<MudPaper Class="pa-5 mb-4" Elevation="0">
+    <MudSelect T="AssetKind" Label="Verwendung" @bind-Value="_kind" @bind-Value:after="ResetVersion" Disabled="_busy">
+        <MudSelectItem Value="AssetKind.Media">Medien für Ablaufpunkte</MudSelectItem>
+        <MudSelectItem Value="AssetKind.Template">PowerPoint-Vorlage</MudSelectItem>
+    </MudSelect>
+    <MudSelect T="Guid?" Label="Dateiversion" @bind-Value="_logicalId" Disabled="_busy" Class="mb-4">
+        <MudSelectItem T="Guid?" Value="@((Guid?)null)">Neue Datei</MudSelectItem>
+        @foreach (var asset in _assets.Where(a => a.Kind == _kind).DistinctBy(a => a.LogicalAssetId))
+        { <MudSelectItem T="Guid?" Value="@((Guid?)asset.LogicalAssetId)">Neue Version von @asset.OriginalName</MudSelectItem> }
+    </MudSelect>
+    <label for="asset-upload">Datei auswählen (maximal 32 MiB)</label>
+    <InputFile id="asset-upload" OnChange="UploadAsync" disabled="@_busy" accept="@(_kind == AssetKind.Template ? ".potx,.pptx" : ".ppt,.pptx,.png,.jpg,.jpeg")" />
+    @if (_busy) { <p role="status">Datei wird hochgeladen und geprüft …</p> }
+</MudPaper>
+@foreach (var asset in _assets)
+{
+    <MudPaper @key="asset.Id" Class="pa-4 mb-3" Elevation="0">
+        <div class="item-heading">
+            <div><MudText Typo="Typo.h6">@asset.OriginalName</MudText><p>@(asset.Kind == AssetKind.Template ? "Vorlage" : "Medium") · @((asset.ByteLength / 1024.0).ToString("N1")) KiB · @asset.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</p></div>
+            <a href="@($"/files/{asset.Id}")" download data-enhance-nav="false">Herunterladen</a>
+        </div>
+        @if (asset.Template is { } template)
+        { <p>@template.WidthPt × @template.HeightPt pt · @template.Layouts.Count Layouts · Schriftarten: @string.Join(", ", template.Fonts)</p> }
+    </MudPaper>
+}
+
+@code {
+    private IReadOnlyList<AssetVersion> _assets = [];
+    private AssetKind _kind;
+    private Guid? _logicalId;
+    private bool _busy;
+    private string? _error;
+    private string? _message;
+    protected override async Task OnInitializedAsync() => _assets = await Workspace.ListAsync();
+    private void ResetVersion() => _logicalId = null;
+    private async Task UploadAsync(InputFileChangeEventArgs args)
+    {
+        _busy = true; _error = _message = null;
+        try
+        {
+            var file = args.File;
+            await using var stream = file.OpenReadStream(32L * 1024 * 1024);
+            var version = await Workspace.UploadAsync(stream, file.Name, _kind, _logicalId);
+            _assets = await Workspace.ListAsync();
+            _message = $"{version.OriginalName} wurde als neue Version gespeichert.";
+        }
+        catch (Exception ex) when (ex is InvalidDataException or UnauthorizedAccessException) { _error = ex.Message; }
+        catch (IOException) { _error = "Die Datei konnte nicht gelesen werden oder ist größer als 32 MiB."; }
+        catch (Exception ex) { Logger.LogError(ex, "Upload fehlgeschlagen"); _error = "Die Datei konnte nicht gespeichert werden. Bitte erneut versuchen."; }
+        finally { _busy = false; }
+    }
+}

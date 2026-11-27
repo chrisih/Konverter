@@ -9,8 +9,11 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Konverter.Core.Assets;
+using Konverter.Infrastructure.Documents;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseStaticWebAssets();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddMudServices();
 builder.Services.AddSingleton<ISongCatalog>(_ => new EvtSongCatalog());
@@ -41,6 +44,10 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidationProvider>();
 builder.Services.AddScoped<IPlanStore, SqlitePlanStore>();
 builder.Services.AddScoped<PlanWorkspace>();
+builder.Services.AddSingleton<ITemplateInspector, OpenXmlTemplateInspector>();
+builder.Services.AddScoped<IAssetStore>(services => new FileAssetStore(
+    services.GetRequiredService<IDbContextFactory<AppDbContext>>(), services.GetRequiredService<ITemplateInspector>(), dataPath));
+builder.Services.AddScoped<AssetWorkspace>();
 builder.Services.AddRazorPages();
 var app = builder.Build();
 if (!app.Environment.IsDevelopment())
@@ -52,6 +59,7 @@ app.MapStaticAssets();
 app.MapRazorPages();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 await AccountSetup.InitializeAsync(app.Services, app.Configuration);
+await ReferenceTemplateSetup.InitializeAsync(app.Services);
 app.Run();
 
 public partial class Program;

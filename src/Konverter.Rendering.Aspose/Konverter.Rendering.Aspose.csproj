@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Aspose.Slides.NET6.CrossPlatform" />
+    <ProjectReference Include="../Konverter.Core/Konverter.Core.csproj" />
+  </ItemGroup>
+</Project>
