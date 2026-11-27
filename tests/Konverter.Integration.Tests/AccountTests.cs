@@ -31,7 +31,7 @@ public sealed class AccountTests : IAsyncLifetime
     public async Task AnonymousRequestsCannotReadPlansAndLoginRequiresAntiforgery()
     {
         using var client = _app.Client();
-        foreach (var path in new[] { "/", "/plans/" + Guid.NewGuid(), "/account/users" })
+        foreach (var path in new[] { "/", "/plans/" + Guid.NewGuid(), $"/plans/{Guid.NewGuid()}/jobs", "/account/users" })
         {
             var response = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
@@ -137,6 +137,11 @@ public sealed class AccountTests : IAsyncLifetime
         var store = scope.ServiceProvider.GetRequiredService<IPlanStore>();
         var anonymous = new PlanWorkspace(new FixedAuthentication(new ClaimsPrincipal(new ClaimsIdentity())), scopes, store);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => anonymous.ListAsync());
+        var jobStore = scope.ServiceProvider.GetRequiredService<Core.Rendering.IRenderJobStore>();
+        var anonymousJobs = new RenderJobWorkspace(anonymous, jobStore);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => anonymousJobs.ListAsync(Guid.NewGuid()));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => anonymousJobs.EnqueueAsync(Guid.NewGuid(), 1));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => anonymousJobs.CancelAsync(Guid.NewGuid()));
 
         var manager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
         var admin = (await manager.FindByNameAsync("admin"))!;
@@ -146,6 +151,10 @@ public sealed class AccountTests : IAsyncLifetime
         await authenticated.ListAsync();
         Assert.True((await manager.UpdateSecurityStampAsync(admin)).Succeeded);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => authenticated.ListAsync());
+        var revokedJobs = new RenderJobWorkspace(authenticated, jobStore);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => revokedJobs.ListAsync(Guid.NewGuid()));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => revokedJobs.EnqueueAsync(Guid.NewGuid(), 1));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => revokedJobs.CancelAsync(Guid.NewGuid()));
     }
 
     [Fact]

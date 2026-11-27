@@ -36,6 +36,7 @@ Auf anderen Systemen mit passendem SDK dieselben Argumente direkt mit `dotnet` a
 - Validierung fehlender Medien, nicht vorhandener Strophen und unbekannter Layouts.
 - Medienbibliothek mit unveränderlichen Versionen für PNG/JPEG, PPT/PPTX und POTX/PPTX-Vorlagen; geschützte Downloads und konkrete Zuordnung im Plan.
 - Vorlagenprüfung direkt aus Open XML: Folienmaße, Layouts, Platzhalter und Schriftarten. Beide Originalvorlagen werden beim ersten Start übernommen.
+- Exportaufträge je Ablauf vorbereiten, anzeigen und abbrechen. Ein Auftrag speichert die konkrete Planrevision, bereits aufgelöste Texte und Dateiversionen dauerhaft. Die automatische Verarbeitung und Ergebnisdownloads sind noch nicht angebunden.
 
 **Speichern erfolgt über „Ablauf speichern“; Auto-Speichern ist noch nicht aktiv.** Noch nicht gespeichert eingegebene Änderungen können beim Schließen der Sitzung verloren gehen; beim Verlassen wird gewarnt. Dropbox-Webanbindung und PPTX-Export aus der Oberfläche fehlen noch. Die Beispiel-Compose-Konfiguration bindet ausschließlich an die lokale Netzwerkschnittstelle; die vollständige Betriebsabnahme steht noch aus.
 
@@ -53,6 +54,8 @@ Für neue Migrationen sind die EF-Werkzeuge festgelegt:
 ```
 
 Die Design-Time-Factory verwendet keinen laufenden Benutzer-Datenbestand. Für normale Starts ist die EF-CLI nicht erforderlich.
+
+Die Auftragsverwaltung ist über „Exportaufträge“ im Ablauf erreichbar. Vor dem Vorbereiten den Ablauf speichern. Beide Vorlagen und gültige Folieninhalte sind erforderlich; veraltete Revisionen und archivierte Pläne werden abgewiesen. Wartende Aufträge bleiben nach einem Neustart erhalten. Ein Abbruch beendet einen wartenden Auftrag sofort; für einen laufenden Auftrag wird ein Abbruchwunsch gespeichert. Die bereits vorhandenen Worker-Schnittstellen verwenden atomare Reservierungen mit Ablaufzeit. Ein abgelaufener Auftrag wird bei der späteren Worker-Wiederherstellung als unterbrochen markiert und nicht automatisch erneut gestartet. Der RenderWorker führt derzeit weiterhin ausschließlich die separate Renderingprobe aus.
 
 ## Tests und Linux-Publish
 

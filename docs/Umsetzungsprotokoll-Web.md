@@ -17,13 +17,14 @@ Branch: `feature/web-migration-net10`. Grundlage ist der [Migrationsplan](./Migr
 | M06 | Implementiert, Betriebsabnahme offen | Unveränderliche Dateiversionen mit Hashes, Metadaten und Open-XML-Vorlagenmanifest. Upload und geschützter Download; beide Originalvorlagen werden einmalig importiert. Pläne speichern konkrete Vorlagen- und Medienversionen mit Datenbankbeziehungen. |
 | M07 | Teilweise umgesetzt | Editor mit Speicherung, Medien-/Vorlagenauswahl, Konfliktanzeige, Navigationsschutz und bewusstem Verwerfen. Drag-and-drop, Undo und Auto-Speichern fehlen noch. |
 | M08 | Prototyp | Herstellerunabhängige Render-Schnittstelle und isolierter Aspose-Adapter. Platzhalter über Layout/Name; importierte Präsentationen werden wie bisher in Bildfolien aufgelöst. Noch keine Verbindung zur Web-App. |
-| M09–M14 | Offen | Noch keine dauerhaften Aufträge, Dropbox-Webintegration, Altimport, gerenderte Web-Vorschau oder Betriebsabnahme. |
+| M09 | Teilweise umgesetzt | Persistente Aufträge mit konsistentem Plansnapshot, kompilierten Texten beider Ziele, Vorlagen-/Medienversionen und Hashes. Atomare Übernahme, Verlängerung, Abbruch, Abschluss und Behandlung abgelaufener Reservierungen als Store-Operationen getestet. Geschützte Weboberfläche zum Vorbereiten/Anzeigen/Abbrechen. Automatischer Dispatcher, Workerprozess und Ressourcenlimits fehlen noch. |
+| M10–M14 | Offen | Noch keine Dropbox-Webintegration, Altimport, gerenderte Web-Vorschau oder Betriebsabnahme. |
 
 ### Ausgeführte Prüfungen
 
 - Stabiles SDK 10.0.404 in einer lokalen Benutzerinstallation installiert; keine vorhandenen SDKs entfernt.
 - Release-Build der Web-Solution: erfolgreich, keine Warnungen oder Fehler.
-- `dotnet test Konverter.Web.slnx -c Release`: 55 Tests bestanden, keine übersprungen (31 Core-/Referenztests und 24 Integrationsprüfungen).
+- `dotnet test Konverter.Web.slnx -c Release`: 63 Tests bestanden, keine übersprungen (31 Core-/Referenztests und 32 Integrationsprüfungen).
 - `dotnet publish src/Konverter.Web -c Release -r linux-x64 --self-contained false`: erfolgreich.
 - Browser auf lokalem Webserver: Startseite und interaktive Komponenten geladen; Beispielablauf ergibt fünf Folieninhalte; Wechsel zu Beamer zeigt den Liedtitel zusätzlich als Inhalt der Einleitung; nicht vorhandene Strophe meldet den betroffenen Eintrag, ohne Teillied auszugeben. Duplizieren und Umordnen eines Ablaufpunkts ebenfalls geprüft.
 - Neue Browserprüfung mit eigener temporärer Datenbank: Anmeldung, Planerstellung, Liedauswahl und Speichern; zweiter Tab mit veralteter Revision erhält eine Konfliktmeldung und behält seine Eingaben. Nach Prozessneustart ohne Bootstrap-Zugangsdaten bleiben Anmeldung und gespeicherter Plan erhalten.
@@ -37,6 +38,8 @@ Branch: `feature/web-migration-net10`. Grundlage ist der [Migrationsplan](./Migr
 - Linux-x64-Publish auch für den RenderWorker erfolgreich. Nicht ausgeführt: Linux-Laufzeit, Dockerbuild oder Vergleich mit Office-Ausgaben. Ein Linux-Publish belegt diese Punkte nicht.
 - Neue Tests prüfen Dateiversionen, reale Vorlagenmanifeste, falsche Dateitypen, Größenbegrenzung, Abbruch, Paketpfade, externe Beziehungen, geschützte Downloads und Datenbankbeziehungen.
 - Browser mit Wegwerfdatenbank: PNG-Upload erfolgreich, Bild im Ablauf ausgewählt, konkrete Vorlagen und Medium gespeichert und nach Neuladen erhalten. Dabei dauerhaft deaktiviertes Uploadfeld und fehlende statische Dateien beim lokalen Release-Start behoben.
+- Acht neue Auftragsprüfungen mit echten SQLite-Datenbanken: eingefrorene Plan-/Text-/Dateiversionen trotz späterer Änderungen, ungültige/veraltete/archivierte Pläne, konkurrierende Worker, Abbruch, Verlängerung, abgelaufene Reservierung und Schutz referenzierter Dateien. Neue Store-Instanzen öffnen denselben persistenten Bestand.
+- Browser: Auftrag aus gespeichertem Plan vorbereitet; nach echtem Prozessneustart weiterhin vorhanden; anschließend abgebrochen. Anmeldung bleibt erhalten. Die Oberfläche weist auf die noch fehlende automatische Verarbeitung hin.
 
 ### Fachliche Befunde und bewusste Änderungen
 
@@ -63,4 +66,4 @@ Neue Dateiversionen verschieben keine bestehenden Planreferenzen. Es gibt noch k
 1. M00 um freigegebene Office-Ausgaben, Quelldateien und vollständige Referenzpläne ergänzen.
 2. M01 auf der vorgesehenen Linux-/CPU-Plattform mit beiden Vorlagen und den benötigten Fonts ausführen; Engine anhand der Ergebnisse und des Lizenzbudgets festlegen.
 3. M05 auf Linux prüfen; die spätere Betriebsabnahme muss insbesondere Backup/Restore und Volume-Berechtigungen nachweisen. Auto-Speichern und restliche Editorfunktionen in M07 ergänzen.
-4. M09: dauerhafte Aufträge mit unveränderlichem Plansnapshot, getrenntem Workerprozess, Abbruch und Zeit-/Speichergrenzen implementieren; anschließend M08/M12 für beide Zielpräsentationen und geschützte Web-Vorschauen anbinden.
+4. M09 vervollständigen: Dispatcher mit Wiederherstellung abgelaufener Reservierungen, getrenntem Workerprozess und Zeit-/Speichergrenzen implementieren. Die vorhandenen Plansnapshots und atomaren Store-Operationen verwenden; Dateihashes beim Bereitstellen prüfen. Ergebnisse erst nach erfolgreichem Abschluss veröffentlichen und Worker-/Engineversion protokollieren. Anschließend M08/M12 für beide Zielpräsentationen und geschützte Web-Vorschauen anbinden.

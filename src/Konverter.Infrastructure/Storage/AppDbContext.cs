@@ -44,10 +44,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<StoredPlan> Plans => Set<StoredPlan>();
     public DbSet<StoredPlanItem> PlanItems => Set<StoredPlanItem>();
     public DbSet<StoredAssetVersion> AssetVersions => Set<StoredAssetVersion>();
+    public DbSet<StoredRenderJob> RenderJobs => Set<StoredRenderJob>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<StoredRenderJob>().HasIndex(j => new { j.Status, j.CreatedAtUtcTicks });
+        builder.Entity<StoredRenderJob>().HasMany(j => j.Assets).WithOne().HasForeignKey(a => a.RenderJobId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<StoredRenderJobAsset>().HasKey(a => new { a.RenderJobId, a.AssetVersionId });
+        builder.Entity<StoredRenderJobAsset>().HasOne<StoredAssetVersion>().WithMany().HasForeignKey(a => a.AssetVersionId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<StoredPlan>().Property(p => p.Revision).IsConcurrencyToken();
         builder.Entity<StoredPlan>().Property(p => p.Name).HasMaxLength(200);
         builder.Entity<StoredPlan>().HasMany(p => p.Items).WithOne().HasForeignKey(i => i.PlanId).OnDelete(DeleteBehavior.Cascade);

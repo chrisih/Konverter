@@ -48,6 +48,9 @@ builder.Services.AddSingleton<ITemplateInspector, OpenXmlTemplateInspector>();
 builder.Services.AddScoped<IAssetStore>(services => new FileAssetStore(
     services.GetRequiredService<IDbContextFactory<AppDbContext>>(), services.GetRequiredService<ITemplateInspector>(), dataPath));
 builder.Services.AddScoped<AssetWorkspace>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<Konverter.Core.Rendering.IRenderJobStore, SqliteRenderJobStore>();
+builder.Services.AddScoped<RenderJobWorkspace>();
 builder.Services.AddRazorPages();
 var app = builder.Build();
 if (!app.Environment.IsDevelopment())

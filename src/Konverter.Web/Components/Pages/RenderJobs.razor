@@ -1,0 +1,78 @@
+@page "/plans/{PlanId:guid}/jobs"
+@attribute [Authorize(Roles = AccountSetup.PlanningRoles)]
+@using Konverter.Core.Rendering
+@inject RenderJobWorkspace Jobs
+@inject PlanWorkspace Plans
+@inject ILogger<RenderJobs> Logger
+
+<PageTitle>Exportaufträge – Konverter</PageTitle>
+<h1>Exportaufträge</h1>
+<p>Ein Auftrag hält den gespeicherten Ablauf, seine aufgelösten Texte und die gewählten Dateiversionen für Stream und Beamer fest.</p>
+<MudAlert Severity="Severity.Info" Class="mb-4">Aufträge können bereits vorbereitet und abgebrochen werden. Die automatische Verarbeitung und Downloads werden im nächsten Migrationsschritt angebunden; vorbereitete Aufträge warten bis dahin.</MudAlert>
+<MudButton Href="@($"/plans/{PlanId}")">Zum Ablauf</MudButton>
+<MudButton OnClick="ReloadAsync" Disabled="_busy">Aktualisieren</MudButton>
+@if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+@if (_message is not null) { <MudAlert Severity="Severity.Success">@_message</MudAlert> }
+@if (_plan is not null)
+{
+    <p>@_plan.Name · gespeicherte Revision @_plan.Revision</p>
+    <MudButton OnClick="EnqueueAsync" Disabled="@(_busy || _plan.ArchivedAtUtc is not null)" Variant="Variant.Filled" Color="Color.Primary">Export vorbereiten</MudButton>
+}
+@if (_jobs.Count == 0) { <p>Noch keine Aufträge vorhanden.</p> }
+@foreach (var job in _jobs)
+{
+    <MudPaper @key="job.Id" Class="pa-4 my-3" Elevation="0">
+        <MudText Typo="Typo.h6">@job.PlanName · Revision @job.PlanRevision</MudText>
+        <p>@job.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") · @Status(job)</p>
+        @if (job.Error is not null) { <MudAlert Severity="Severity.Error">@job.Error</MudAlert> }
+        @if (job.Status is RenderJobStatus.Queued or RenderJobStatus.Running && !job.CancellationRequested)
+        { <MudButton OnClick="@(() => CancelAsync(job.Id))" Disabled="_busy" Color="Color.Error">Auftrag abbrechen</MudButton> }
+    </MudPaper>
+}
+
+@code {
+    [Parameter] public Guid PlanId { get; set; }
+    private Plan? _plan;
+    private IReadOnlyList<RenderJob> _jobs = [];
+    private bool _busy;
+    private string? _error;
+    private string? _message;
+    protected override Task OnParametersSetAsync() => ReloadAsync();
+    private async Task ReloadAsync() => await ExecuteAsync(async () =>
+    {
+        _plan = await Plans.GetAsync(PlanId);
+        _jobs = await Jobs.ListAsync(PlanId);
+        if (_plan is null) _error = "Dieser Ablauf ist nicht verfügbar.";
+    });
+    private async Task EnqueueAsync() => await ExecuteAsync(async () =>
+    {
+        if (_plan is null) return;
+        await Jobs.EnqueueAsync(PlanId, _plan.Revision);
+        _message = "Der gespeicherte Ablauf wurde als unveränderlicher Exportauftrag vorbereitet.";
+        _jobs = await Jobs.ListAsync(PlanId);
+    });
+    private async Task CancelAsync(Guid id) => await ExecuteAsync(async () =>
+    {
+        _message = await Jobs.CancelAsync(id) ? "Der Auftrag wurde abgebrochen oder sein Abbruch angefordert." : "Der Auftrag ist bereits abgeschlossen.";
+        _jobs = await Jobs.ListAsync(PlanId);
+    });
+    private async Task ExecuteAsync(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true; _error = _message = null;
+        try { await action(); }
+        catch (PlanConflictException) { _error = "Der Ablauf wurde inzwischen geändert oder archiviert. Bitte aktualisieren."; }
+        catch (Exception ex) when (ex is InvalidDataException or UnauthorizedAccessException) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "Exportauftrag fehlgeschlagen"); _error = "Die Auftragsdaten konnten nicht verarbeitet werden. Bitte erneut versuchen."; }
+        finally { _busy = false; }
+    }
+    private static string Status(RenderJob job) => job.Status switch
+    {
+        RenderJobStatus.Queued => "Vorbereitet · wartet auf Verarbeitung",
+        RenderJobStatus.Running => job.CancellationRequested ? "Abbruch angefordert" : "Wird verarbeitet",
+        RenderJobStatus.Succeeded => "Abgeschlossen",
+        RenderJobStatus.Failed => "Fehlgeschlagen",
+        RenderJobStatus.Cancelled => "Abgebrochen",
+        _ => "Unbekannter Status"
+    };
+}

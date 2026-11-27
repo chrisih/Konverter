@@ -104,7 +104,7 @@ public sealed class FileAssetStore(IDbContextFactory<AppDbContext> factory, ITem
         }
     }
 
-    private static AssetVersion ToVersion(StoredAssetVersion entity) => new(entity.Id, entity.LogicalAssetId,
+    internal static AssetVersion ToVersion(StoredAssetVersion entity) => new(entity.Id, entity.LogicalAssetId,
         entity.OriginalName, entity.Kind, entity.MediaType, entity.ByteLength, entity.SHA256,
         new DateTimeOffset(entity.CreatedAtUtcTicks, TimeSpan.Zero),
         entity.TemplateJson is null ? null : JsonSerializer.Deserialize<TemplateManifest>(entity.TemplateJson));

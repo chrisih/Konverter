@@ -231,6 +231,76 @@ namespace Konverter.Infrastructure.Storage.Migrations
                     b.ToTable("PlanItems");
                 });
 
+            modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredRenderJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("CancellationRequested")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("CreatedAtUtcTicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("FinishedAtUtcTicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("LeaseExpiresAtUtcTicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("LeaseToken")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PlanName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("PlanRevision")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "CreatedAtUtcTicks");
+
+                    b.ToTable("RenderJobs");
+                });
+
+            modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredRenderJobAsset", b =>
+                {
+                    b.Property<Guid>("RenderJobId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("AssetVersionId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("RenderJobId", "AssetVersionId");
+
+                    b.HasIndex("AssetVersionId");
+
+                    b.ToTable("StoredRenderJobAsset");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
                 {
                     b.Property<string>("Id")
@@ -386,6 +456,21 @@ namespace Konverter.Infrastructure.Storage.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredRenderJobAsset", b =>
+                {
+                    b.HasOne("Konverter.Infrastructure.Storage.StoredAssetVersion", null)
+                        .WithMany()
+                        .HasForeignKey("AssetVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Konverter.Infrastructure.Storage.StoredRenderJob", null)
+                        .WithMany("Assets")
+                        .HasForeignKey("RenderJobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -440,6 +525,11 @@ namespace Konverter.Infrastructure.Storage.Migrations
             modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredPlan", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredRenderJob", b =>
+                {
+                    b.Navigation("Assets");
                 });
 #pragma warning restore 612, 618
         }

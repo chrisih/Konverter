@@ -112,7 +112,7 @@ public sealed class SqlitePlanStore(IDbContextFactory<AppDbContext> factory) : I
         return name.Trim();
     }
 
-    private static Plan ToPlan(StoredPlan entity) => new()
+    internal static Plan ToPlan(StoredPlan entity) => new()
     {
         Id = entity.Id, Name = entity.Name, ServiceDate = entity.ServiceDate, Revision = entity.Revision,
         CreatedAtUtc = entity.CreatedAtUtc, UpdatedAtUtc = entity.UpdatedAtUtc,

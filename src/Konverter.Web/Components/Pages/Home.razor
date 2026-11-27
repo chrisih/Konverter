@@ -24,6 +24,7 @@
 else
 {
 <MudButton Href="/" Class="mb-3">Zur Planübersicht</MudButton>
+<MudButton Href="@($"/plans/{Id}/jobs")" Class="mb-3">Exportaufträge</MudButton>
 <MudButton OnClick="SaveAsync" Disabled="@(_saving || !_dirty)" Variant="Variant.Filled" Color="Color.Primary" Class="mb-3">@(_saving ? "Speichert …" : "Ablauf speichern")</MudButton>
 @if (_dirty && !_saving && !_conflict)
 {
