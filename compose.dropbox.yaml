@@ -1,0 +1,12 @@
+# Optional overlay: docker compose -f compose.yaml -f compose.dropbox.yaml up --build -d
+services:
+  konverter:
+    environment:
+      Dropbox__AppKey: "${KONVERTER_DROPBOX_APP_KEY:?Setze KONVERTER_DROPBOX_APP_KEY auf den App-Key}"
+      Dropbox__AppSecretFile: /run/secrets/dropbox_app_secret
+      Dropbox__RootPath: "${KONVERTER_DROPBOX_ROOT_PATH:-}"
+    secrets:
+      - dropbox_app_secret
+secrets:
+  dropbox_app_secret:
+    file: "${KONVERTER_DROPBOX_APP_SECRET_FILE:?Setze KONVERTER_DROPBOX_APP_SECRET_FILE auf die Secret-Datei}"

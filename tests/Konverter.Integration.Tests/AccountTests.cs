@@ -86,6 +86,25 @@ public sealed class AccountTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DropboxSetupShowsExactCallbackAndKeepsSecretOffThePage()
+    {
+        await using var app = new TestApp(Path.Combine(_root, "dropbox-setup"), _password, dropbox: true);
+        using var client = app.CreateClient(new() { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+        await LoginAsync(client, "admin", _password);
+        var page = await client.GetStringAsync("/account/dropbox");
+        Assert.Contains("https://localhost/signin-dropbox", page);
+        Assert.Contains("files.metadata.read", page);
+        Assert.Contains("files.content.read", page);
+        Assert.DoesNotContain("test-only-secret", page);
+        Assert.DoesNotContain("disabled=", page);
+        using var http = app.Client();
+        await LoginAsync(http, "admin", _password);
+        var insecure = await http.GetStringAsync("/account/dropbox");
+        Assert.Contains("disabled=", insecure);
+        Assert.Contains("Sicherheitscookie", insecure);
+    }
+
+    [Fact]
     public async Task DropboxChallengeUsesProtectedStatePkceAndNeverTrustsUnsolicitedCallback()
     {
         await using var configured = new TestApp(Path.Combine(_root, "oauth"), _password, dropbox: true);

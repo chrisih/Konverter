@@ -11,6 +11,9 @@ namespace Konverter.Web.Pages.Account;
 public sealed class DropboxModel(DropboxLibrary library, DropboxOptions options) : PageModel
 {
     public bool Configured => options.Configured;
+    public string CallbackUrl => $"{Request.Scheme}://{Request.Host}{Request.PathBase}/signin-dropbox";
+    public bool SecureCallback => Request.IsHttps;
+    public string RootPath => string.IsNullOrWhiteSpace(options.RootPath) ? "/" : options.RootPath;
     public bool Connected { get; private set; }
     public async Task OnGetAsync() => Connected = await library.IsConnectedAsync(HttpContext.RequestAborted);
     public IActionResult OnPostConnect()

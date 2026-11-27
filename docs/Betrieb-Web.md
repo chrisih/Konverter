@@ -38,6 +38,20 @@ Ausgeschriebene Lieder und Psalmen bleiben standardmäßig manuell. Automatische
 
 ## Dropbox
 
+Für Docker gibt es das optionale Overlay [compose.dropbox.yaml](../compose.dropbox.yaml). Das normale Compose-Setup funktioniert weiterhin ohne Dropbox. App-Secret als Textdatei außerhalb des Repositorys ablegen, anschließend zum Beispiel in PowerShell konfigurieren:
+
+```powershell
+$env:KONVERTER_DROPBOX_APP_KEY = 'APP-KEY-AUS-DER-DROPBOX-CONSOLE'
+$env:KONVERTER_DROPBOX_APP_SECRET_FILE = 'C:/Secrets/Konverter/dropbox-app-secret'
+$env:KONVERTER_DROPBOX_ROOT_PATH = '/Gemeindelieder'
+docker compose -f compose.yaml -f compose.dropbox.yaml config --quiet
+docker compose -f compose.yaml -f compose.dropbox.yaml up --build -d
+```
+
+Die Administrator-Passwortdatei aus dem Basissetup bleibt erforderlich. Für die gesamte App-Wurzel `KONVERTER_DROPBOX_ROOT_PATH` leer lassen. Das Overlay mountet das Secret schreibgeschützt nach `/run/secrets/dropbox_app_secret`; der Inhalt gehört weder ins Repository noch in Kommandozeilenargumente. Ein vorhandener Desktop-App-Key kann weiterverwendet werden, sofern du die zugehörige App in der Dropbox App Console verwalten und dort Redirect URI und Rechte anpassen kannst. Ein App-Key allein erlaubt noch keinen Zugriff.
+
+Die Administrationsseite zeigt die Callback-Adresse passend zur aufgerufenen Hostadresse an. Vor der Anmeldung über die tatsächliche HTTPS-Adresse aufrufen. Auch im lokalen Test benötigt das sichere Korrelationscookie HTTPS; bei reinem HTTP bleibt die Anmeldeschaltfläche deaktiviert. Bereits vorhandene Dropbox-Tokens werden nicht aus der Desktopanwendung übernommen.
+
 Der Administrator registriert eine Dropbox-App und konfiguriert `Dropbox__AppKey`, `Dropbox__AppSecretFile` sowie optional `Dropbox__RootPath` (leer für die App-Wurzel, sonst z.B. `/Gemeindelieder`). Die Callback-Adresse der Anwendung lautet `https://DEIN-HOST/signin-dropbox` und muss exakt in der Dropbox-App eingetragen werden. Die Anwendung muss beim OAuth-Callback das richtige öffentliche HTTPS-Schema erkennen. Dafür `ReverseProxy__KnownProxies__0` auf die tatsächlich verbundene Proxy-IP setzen; weitere bekannte Proxies über weitere Indizes konfigurieren. Nur diese IPs dürfen `X-Forwarded-Proto` und `X-Forwarded-For` liefern, höchstens einen Hop. Der Proxy muss den öffentlichen Hostnamen weiterreichen. Ohne diese Konfiguration werden keine Weiterleitungsheader ausgewertet. Die Anmeldung fordert ausschließlich `files.metadata.read` und `files.content.read` an.
 
 Unter „Medien und Vorlagen → Dropbox-Verbindung verwalten“ verbindet sich ein Administrator. Verwendet werden Authorization Code, PKCE, geschützter State und ein Korrelationscookie. Der Callback erfordert weiterhin dasselbe gültige Administratorkonto. Refresh-Token werden mit ASP.NET Data Protection verschlüsselt in SQLite gespeichert; Zugriffstoken bleiben nur serverseitig im Speicher. Daher sind die Data-Protection-Schlüssel auch für die Wiederherstellung der Verbindung erforderlich. Tokens gehen nicht an Blazor-Komponenten oder Worker.

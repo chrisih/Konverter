@@ -4,9 +4,20 @@
 <body><main class="account-page"><h1>Dropbox-Bibliothek verbinden</h1><p><a href="/assets">Zur Medienbibliothek</a></p>
 @if (Request.Query.ContainsKey("error")) { <p role="alert">Die Anmeldung wurde abgebrochen oder konnte nicht bestätigt werden. Bitte erneut verbinden.</p> }
 @if (!Model.Configured) { <p>Die Dropbox-App ist noch nicht konfiguriert. App-Key und Secret-Datei bitte in der Serverkonfiguration hinterlegen.</p> }
-else {
+<details open="@(!Model.Configured)"><summary>Dropbox-App einrichten</summary>
+<ol>
+<li>In der <a href="https://www.dropbox.com/developers/apps" target="_blank" rel="noopener noreferrer">Dropbox App Console</a> eine vorhandene App auswählen oder eine App mit Scoped Access anlegen. Für eine bestehende Bibliothek außerhalb des App-Ordners ist Full Dropbox nötig; sonst genügt App Folder.</li>
+<li>Unter Permissions die Leserechte <code>files.metadata.read</code> und <code>files.content.read</code> aktivieren und speichern.</li>
+<li>Unter OAuth 2 diese Redirect URI exakt hinterlegen: <code>@Model.CallbackUrl</code></li>
+<li>App-Key als <code>KONVERTER_DROPBOX_APP_KEY</code>, Pfad zur Secret-Datei als <code>KONVERTER_DROPBOX_APP_SECRET_FILE</code> setzen und mit dem zusätzlichen Compose-Overlay <code>compose.dropbox.yaml</code> starten. Das Secret bleibt ausschließlich auf dem Server.</li>
+<li>Diese Seite über die öffentliche HTTPS-Adresse öffnen und anschließend bei Dropbox anmelden.</li>
+</ol>
+<p>Konfigurierter Bibliotheksordner: <code>@Model.RootPath</code> (relativ zum Zugriffsbereich der Dropbox-App).</p>
+</details>
+@if (!Model.SecureCallback) { <p role="alert">Für die Verbindung diese Anwendung über HTTPS öffnen. Das Sicherheitscookie der Dropbox-Anmeldung benötigt HTTPS. Hinter einem Reverseproxy muss außerdem die vertrauenswürdige Proxy-IP konfiguriert sein.</p> }
+@if (Model.Configured) {
 <p>@(Model.Connected ? "Eine Dropbox-Verbindung ist gespeichert." : "Keine Dropbox-Verbindung gespeichert.")</p>
-<form method="post" asp-page-handler="Connect"><button type="submit">Bei Dropbox anmelden und Bibliothek freigeben</button></form>
+<form method="post" asp-page-handler="Connect"><button type="submit" disabled="@(!Model.SecureCallback)">Bei Dropbox anmelden und Bibliothek freigeben</button></form>
 @if (Model.Connected) { <form method="post" asp-page-handler="Disconnect"><button type="submit">Lokale Verbindung entfernen</button></form> }
 <p>Es werden nur Lesezugriffe angefordert. Bereits übernommene Dateien bleiben nach dem Trennen nutzbar. Die App-Freigabe kann zusätzlich im Dropbox-Konto widerrufen werden.</p>
 }
