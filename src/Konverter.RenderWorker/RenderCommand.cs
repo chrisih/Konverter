@@ -11,7 +11,7 @@ internal static class RenderCommand
         {
             var input = JsonSerializer.Deserialize<RenderExecutionInput>(await File.ReadAllTextAsync(inputPath))
                 ?? throw new InvalidDataException("Auftragsdaten fehlen.");
-            if (input.Snapshot.SchemaVersion != 1 || input.Snapshot.Targets.Count != 2)
+            if (input.Snapshot.SchemaVersion != 1 || input.Snapshot.Targets.Count is < 1 or > 2)
                 throw new InvalidDataException("Unbekannte Auftragsversion.");
             var license = Environment.GetEnvironmentVariable("KONVERTER_ASPOSE_LICENSE");
             if (!string.IsNullOrWhiteSpace(license)) new License().SetLicense(license);

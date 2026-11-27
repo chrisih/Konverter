@@ -1,0 +1,6 @@
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS runtime
+FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:2794448a07118a6eaf00f29ab5d2bf44928517ce5ff86505a63a69230374f599
+COPY --from=runtime /usr/share/dotnet/shared/ /usr/share/dotnet/shared/
+WORKDIR /source
+COPY . .
+RUN dotnet test Konverter.Web.slnx -c Release

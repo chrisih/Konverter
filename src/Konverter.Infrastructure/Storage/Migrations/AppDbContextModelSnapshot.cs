@@ -128,6 +128,42 @@ namespace Konverter.Infrastructure.Storage.Migrations
                     b.ToTable("AssetVersions");
                 });
 
+            modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredDropboxAsset", b =>
+                {
+                    b.Property<string>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Revision")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("AssetVersionId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("FileId", "Revision");
+
+                    b.HasIndex("AssetVersionId");
+
+                    b.ToTable("DropboxAssets");
+                });
+
+            modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredDropboxConnection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("ConnectedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProtectedRefreshToken")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DropboxConnections");
+                });
+
             modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredPlan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -427,6 +463,15 @@ namespace Konverter.Infrastructure.Storage.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredDropboxAsset", b =>
+                {
+                    b.HasOne("Konverter.Infrastructure.Storage.StoredAssetVersion", null)
+                        .WithMany()
+                        .HasForeignKey("AssetVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Konverter.Infrastructure.Storage.StoredPlan", b =>

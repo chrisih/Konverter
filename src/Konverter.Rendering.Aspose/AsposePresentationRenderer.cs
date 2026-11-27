@@ -5,7 +5,7 @@ using Konverter.Core.Rendering;
 
 namespace Konverter.Rendering.Aspose;
 
-/// <summary>Evaluation adapter. Not wired into the web process until the M01 gate passes.</summary>
+/// <summary>Office-free adapter used only in the isolated worker; production acceptance remains M01.</summary>
 public sealed class AsposePresentationRenderer : IPresentationRenderer
 {
     private const int MaxSlides = 1000;
@@ -16,41 +16,44 @@ public sealed class AsposePresentationRenderer : IPresentationRenderer
         Directory.CreateDirectory(outputDirectory);
         if (Directory.EnumerateFileSystemEntries(outputDirectory).Any())
             throw new ArgumentException("Das Ausgabeverzeichnis muss leer sein.", nameof(outputDirectory));
-        using var presentation = Open(request.TemplatePath);
-        while (presentation.Slides.Count > 0) presentation.Slides.RemoveAt(0);
-        var width = presentation.SlideSize.Size.Width;
-        var height = presentation.SlideSize.Size.Height;
         var warnings = new List<string>();
         var licensed = new License().IsLicensed();
-        if (!licensed) warnings.Add("Evaluierung: Wasserzeichen und Einschränkungen beim Lesen von Texten; keine Freigabe zur produktiven Verwendung.");
-        foreach (var description in request.Slides)
-        {
-            var matches = presentation.LayoutSlides.Where(l => string.Equals(l.Name, description.Layout.ToString(), StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (matches.Length != 1) throw new InvalidDataException($"Das Layout {description.Layout} fehlt oder ist nicht eindeutig.");
-            if (description.AssetVersionId is { } assetId)
-            {
-                if (!request.Assets.TryGetValue(assetId, out var asset)) throw new InvalidDataException("Eine versionierte Medienquelle fehlt.");
-                if (asset.Kind == RenderAssetKind.Image)
-                    CreateSlide(presentation, matches[0], description, File.ReadAllBytes(asset.Path));
-                else
-                {
-                    using var source = Open(asset.Path);
-                    foreach (var sourceSlide in source.Slides)
-                    {
-                        // Match the previous pipeline's target canvas resolution and image-slot stretching.
-                        using var image = sourceSlide.GetImage(new System.Drawing.Size((int)(width * 2), (int)(height * 2)));
-                        using var buffer = new MemoryStream();
-                        image.Save(buffer, ImageFormat.Png);
-                        CreateSlide(presentation, matches[0], description, buffer.ToArray());
-                    }
-                    warnings.AddRange(source.FontsManager.GetSubstitutions().Select(f => $"Quellschrift ersetzt: {f.OriginalFontName} → {f.SubstitutedFontName}"));
-                }
-            }
-            else CreateSlide(presentation, matches[0], description, null);
-        }
-        if (presentation.Slides.Count == 0) throw new InvalidDataException("Der Ablauf enthält keine Folien.");
         var resultPath = Path.Combine(outputDirectory, "presentation.pptx");
-        presentation.Save(resultPath, SaveFormat.Pptx);
+        using (var presentation = Open(request.TemplatePath))
+        {
+            while (presentation.Slides.Count > 0) presentation.Slides.RemoveAt(0);
+            var width = presentation.SlideSize.Size.Width;
+            var height = presentation.SlideSize.Size.Height;
+            if (!licensed) warnings.Add("Evaluierung: Wasserzeichen und Einschränkungen beim Lesen von Texten; keine Freigabe zur produktiven Verwendung.");
+            foreach (var description in request.Slides)
+            {
+                var matches = presentation.LayoutSlides.Where(l => string.Equals(l.Name, description.Layout.ToString(), StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (matches.Length != 1) throw new InvalidDataException($"Das Layout {description.Layout} fehlt oder ist nicht eindeutig.");
+                if (description.AssetVersionId is { } assetId)
+                {
+                    if (!request.Assets.TryGetValue(assetId, out var asset)) throw new InvalidDataException("Eine versionierte Medienquelle fehlt.");
+                    if (asset.Kind == RenderAssetKind.Image)
+                        CreateSlide(presentation, matches[0], description, File.ReadAllBytes(asset.Path));
+                    else
+                    {
+                        using var source = Open(asset.Path);
+                        foreach (var sourceSlide in source.Slides)
+                        {
+                            // Match the previous pipeline's target canvas resolution and image-slot stretching.
+                            using var image = sourceSlide.GetImage(new System.Drawing.Size((int)(width * 2), (int)(height * 2)));
+                            using var buffer = new MemoryStream();
+                            image.Save(buffer, ImageFormat.Png);
+                            CreateSlide(presentation, matches[0], description, buffer.ToArray());
+                        }
+                        warnings.AddRange(source.FontsManager.GetSubstitutions().Select(f => $"Quellschrift ersetzt: {f.OriginalFontName} → {f.SubstitutedFontName}"));
+                    }
+                }
+                else CreateSlide(presentation, matches[0], description, null);
+            }
+            if (presentation.Slides.Count == 0) throw new InvalidDataException("Der Ablauf enthält keine Folien.");
+            presentation.Save(resultPath, SaveFormat.Pptx);
+        }
+        // Release the editable document before allocating preview resources for the saved result.
         using var reopened = Open(resultPath);
         var previews = new List<string>();
         for (var index = 0; index < reopened.Slides.Count; index++)
@@ -62,7 +65,7 @@ public sealed class AsposePresentationRenderer : IPresentationRenderer
         }
         warnings.AddRange(reopened.FontsManager.GetSubstitutions().Select(f => $"Schrift ersetzt: {f.OriginalFontName} → {f.SubstitutedFontName}"));
         return new(typeof(Presentation).Assembly.GetName().Version!.ToString(), licensed,
-            reopened.Slides.Count, resultPath, previews, warnings.Distinct().ToArray(), watch.Elapsed.TotalSeconds);
+            reopened.Slides.Count, resultPath, previews, warnings.Distinct().ToArray(), watch.Elapsed.TotalSeconds, Process.GetCurrentProcess().PeakWorkingSet64);
     }
 
     private static Presentation Open(string path)

@@ -13,6 +13,16 @@ using Konverter.Core.Assets;
 using Konverter.Infrastructure.Documents;
 
 var builder = WebApplication.CreateBuilder(args);
+var trustedProxies = builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [];
+if (trustedProxies.Length > 0)
+    builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+            | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = 1;
+        options.KnownIPNetworks.Clear(); options.KnownProxies.Clear();
+        foreach (var proxy in trustedProxies) options.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
+    });
 builder.WebHost.UseStaticWebAssets();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddMudServices();
@@ -56,8 +66,14 @@ builder.Services.AddSingleton(renderOptions);
 builder.Services.AddSingleton(services => new Konverter.Web.Rendering.RenderOutputStore(dataPath,
     services.GetRequiredService<IDbContextFactory<AppDbContext>>()));
 builder.Services.AddHostedService<Konverter.Web.Rendering.RenderDispatcher>();
+builder.Services.AddHostedService<Konverter.Web.Rendering.ExportRetentionService>();
 builder.Services.AddRazorPages();
+Konverter.Web.Integrations.DropboxSetup.AddDropboxLibrary(builder.Services, builder.Configuration);
+builder.Services.AddSingleton(services => new Konverter.Web.Rendering.StorageHealthCheck(
+    services.GetRequiredService<IDbContextFactory<AppDbContext>>(), dataPath));
+builder.Services.AddHealthChecks().AddCheck<Konverter.Web.Rendering.StorageHealthCheck>("storage");
 var app = builder.Build();
+if (trustedProxies.Length > 0) app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/error", createScopeForErrors: true);
 app.UseAuthentication();
@@ -65,6 +81,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapRazorPages();
+app.MapHealthChecks("/health");
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 await AccountSetup.InitializeAsync(app.Services, app.Configuration);
 await ReferenceTemplateSetup.InitializeAsync(app.Services);

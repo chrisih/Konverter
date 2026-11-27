@@ -1,0 +1,87 @@
+# Webbetrieb und Umstieg
+
+## Vor dem produktiven Umstieg
+
+Die Web-App und der Worker laufen auf .NET 10; der aktuelle Build verwendet das im Repository festgelegte SDK 11. Der Desktopteil bleibt als Rückfallmöglichkeit erhalten. Ohne Aspose-Lizenz sind Wasserzeichen und Einschränkungen vorhanden. Historische Office-Referenzen, exakter KG-Font bzw. freigegebener Ersatz und die fachliche Präsentationsabnahme sind weiterhin nötig. Rendering bleibt standardmäßig ausgeschaltet.
+
+Ein Container benötigt in der mitgelieferten Compose-Konfiguration bis zu 4 GiB RAM, zwei CPUs und maximal 128 Prozesse. Ein Worker erhält standardmäßig 3072 MiB und insgesamt 180 Sekunden pro Auftrag. Beide Ausgabeziele laufen nacheinander in separaten Prozessen. Die Werte wurden mit dem importierten Beispielplan unter Linux geprüft; sie garantieren keine Obergrenze für jeden künftigen Plan. Zu große Aufträge scheitern kontrolliert. Der Worker ist keine Sicherheits-Sandbox.
+
+## Konfiguration und Erststart
+
+1. Administrator-Passwortdatei außerhalb des Repositorys anlegen; `KONVERTER_ADMIN_PASSWORD_FILE` wie in der [README](../README.md) setzen.
+2. `docker compose up --build -d` ausführen. Der erste Administrator wird nur angelegt, solange noch kein Konto existiert. Spätere Passwortänderungen erfolgen nicht über Bootstrap.
+3. `docker compose ps` und `http://127.0.0.1:8080/health` prüfen. Der Docker-Healthcheck verlangt erreichbare Datenbank und beschreibbares Datenverzeichnis.
+4. Anmeldung, Konten, Plan, Medienupload und Export testen. Öffentliche Erreichbarkeit über einen TLS-Reverseproxy mit WebSocket-Unterstützung einrichten. `AllowedHosts` auf die tatsächlichen Hostnamen setzen.
+5. Rendering mit `KONVERTER_RENDERING_ENABLED=true` einschalten. Für Evaluierung zusätzlich `KONVERTER_RENDERING_ALLOW_EVALUATION=true`; sonst vorhandene Lizenz schreibgeschützt einbinden und `Rendering__LicensePath` setzen. Eigene Fonts über `Rendering__FontDirectory` einbinden.
+
+SQLite, Schlüssel, lokale Medien und Exporte liegen gemeinsam unter `/data`. Ein Datenverzeichnis darf nur von einer App-Instanz verwendet werden. Die Konfiguration enthält keine produktiven Zugangsdaten. Administrator-Passwort, Dropbox-App-Secret und Lizenzdatei als separate schreibgeschützte Dateien einbinden. Schlüssel und Backups vor unberechtigtem Zugriff schützen.
+
+## Excel-Altimport
+
+Auf der Planübersicht „Excel-Plan importieren“ auswählen. XLSX/XLSM bis 8 MiB werden als Open-XML-Pakete direkt mit begrenztem ZIP-/XML-Parser gelesen; Office, Makroausführung und Formelberechnung sind nicht beteiligt. Das Blatt muss „Ablauf“ heißen. Zuordnung: B Typ, C Inhalt/Medienreferenz, D Titel, E Untertitel/EG-Angabe, F Autor, G Copyright. Die ursprüngliche Zeilennummer bleibt in der Vorschau sichtbar.
+
+Alle nicht leeren Zeilen ab Zeile 4 werden angeboten, einschließlich Zeilen nach 199. Unbekannte Typen und Formeln ohne gespeicherten Wert blockieren die Übernahme, bis die Zeile ausdrücklich ausgeschlossen wurde. XLS-Binärdateien werden abgewiesen. Externe Daten werden nicht nachgeladen. Lokale Medienpfade sind nur Hinweise; Medien separat hochladen und eine konkrete Version auswählen. Der Import öffnet diese Pfade niemals auf dem Server.
+
+Ausgeschriebene Lieder und Psalmen bleiben standardmäßig manuell. Automatische Auflösung kann je Zeile bewusst gewählt werden; dann ausgeschriebene Folgezeilen ausschließen. Beide mitgelieferten XLSM-Dateien enthalten bereits ausgeschriebene Inhalte. Der neue Plan wird atomar mit allen ausgewählten Zeilen angelegt; vorhandene Pläne bleiben erhalten. Anschließend Datum, Vorlagen, Texte und Aufteilung im Editor prüfen und speichern.
+
+## Dropbox
+
+Der Administrator registriert eine Dropbox-App und konfiguriert `Dropbox__AppKey`, `Dropbox__AppSecretFile` sowie optional `Dropbox__RootPath` (leer für die App-Wurzel, sonst z.B. `/Gemeindelieder`). Die Callback-Adresse der Anwendung lautet `https://DEIN-HOST/signin-dropbox` und muss exakt in der Dropbox-App eingetragen werden. Die Anwendung muss beim OAuth-Callback das richtige öffentliche HTTPS-Schema erkennen. Dafür `ReverseProxy__KnownProxies__0` auf die tatsächlich verbundene Proxy-IP setzen; weitere bekannte Proxies über weitere Indizes konfigurieren. Nur diese IPs dürfen `X-Forwarded-Proto` und `X-Forwarded-For` liefern, höchstens einen Hop. Der Proxy muss den öffentlichen Hostnamen weiterreichen. Ohne diese Konfiguration werden keine Weiterleitungsheader ausgewertet. Die Anmeldung fordert ausschließlich `files.metadata.read` und `files.content.read` an.
+
+Unter „Medien und Vorlagen → Dropbox-Verbindung verwalten“ verbindet sich ein Administrator. Verwendet werden Authorization Code, PKCE, geschützter State und ein Korrelationscookie. Der Callback erfordert weiterhin dasselbe gültige Administratorkonto. Refresh-Token werden mit ASP.NET Data Protection verschlüsselt in SQLite gespeichert; Zugriffstoken bleiben nur serverseitig im Speicher. Daher sind die Data-Protection-Schlüssel auch für die Wiederherstellung der Verbindung erforderlich. Tokens gehen nicht an Blazor-Komponenten oder Worker.
+
+Die Suche liest den konfigurierten Stammordner rekursiv mit Pagination, begrenzt die Bibliothek auf 10.000 Einträge und zeigt höchstens 100 Titel-Treffer. Mehrere Treffer bleiben zur ausdrücklichen Auswahl sichtbar. Die Übernahme fordert die ausgewählte Revision an, prüft Datei-ID/Revision und speichert eine lokale, geprüfte Dateiversion. Bereits übernommene Revisionen werden wiederverwendet; neue Revisionen überschreiben keine alten Pläne. Nach dem Trennen bleiben lokale Versionen exportierbar. „Lokale Verbindung entfernen“ löscht die lokale Berechtigung; die App-Freigabe kann zusätzlich im Dropbox-Konto widerrufen werden.
+
+Die automatisierten Tests verwenden simulierte Dropbox-Antworten einschließlich OAuth-Callback, State-Manipulation, Refresh, Pagination, Mehrdeutigkeit, falscher Revision und entzogener Berechtigung. Eine echte App-Anmeldung ist ohne die vorgesehene App-Konfiguration noch nicht abgenommen. Grundlage: [Dropbox OAuth](https://docs.dropboxapi.com/dropbox-api/docs/oauth), [Dateirevisionen](https://docs.dropboxapi.com/dropbox-api/docs/file-access).
+
+## Aufbewahrung, Speicher und Diagnose
+
+`Storage__ExportRetentionDays=14` entfernt beispielsweise stündlich die generierten Dateien abgeschlossener Aufträge nach 14 Tagen. Standard `0` deaktiviert die Frist. Pläne, Originalmedien, Dateiversionen und Auftragsprotokolle werden nicht gelöscht. Alte Links zeigen nicht mehr verfügbare Ergebnisse an. Symlinks/Junctions werden bei der Bereinigung nicht verfolgt. Nicht referenzierte Quellmedien werden nicht automatisch gelöscht.
+
+Arbeitskopien im eigenen Auftragsverzeichnis werden nach Verarbeitung entfernt; Teilausgaben bleiben bis zur aktivierten Aufbewahrungsbereinigung erhalten. Mindestens 512 MiB freier Speicher sind für neue Uploads/Renderstarts erforderlich. Für eine harte Gesamtspeicherquote zusätzlich das Dateisystem des Volumes begrenzen. Containerlogs werden in Compose auf drei Dateien zu je 10 MiB begrenzt. ZIP-Downloads entstehen in einer temporären Datei, die nach Auslieferung geschlossen und entfernt wird; auch dafür muss ausreichend temporärer Speicher vorhanden sein.
+
+## Konsistentes Backup
+
+Immer den gesamten Datenbestand einschließlich SQLite-WAL/SHM, `keys`, `assets` und `jobs` sichern. Das folgende PowerShell-Beispiel stoppt die Compose-App für die Sicherung. Es liest das tatsächliche `/data`-Volume aus dem bestehenden Container aus; vorher das richtige Projekt und den Zielpfad kontrollieren.
+
+```powershell
+$containerId = docker compose ps -aq konverter
+$volumeName = docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' $containerId
+$imageId = docker compose images -q konverter
+$backupRoot = 'C:/Backups/Konverter/2026-11-27'
+New-Item -ItemType Directory -Path $backupRoot -ErrorAction Stop
+docker compose stop konverter
+try {
+    docker run --rm --user 0 --entrypoint tar --mount "type=volume,source=$volumeName,target=/source,readonly" --mount "type=bind,source=$backupRoot,target=/backup" $imageId -C /source -czf /backup/konverter-data.tar.gz .
+    if ($LASTEXITCODE -ne 0) { throw 'Backup fehlgeschlagen' }
+} finally { docker compose start konverter }
+Get-FileHash (Join-Path $backupRoot 'konverter-data.tar.gz') -Algorithm SHA256
+```
+
+Das Archiv und den Hash getrennt und geschützt aufbewahren. Bei einem Fehler während der Sicherung gilt das Archiv nicht als erfolgreiches Backup. Unter Linux entsprechend einen absoluten Backup-Pfad verwenden. Ein laufender nativer Export kann durch das Stoppen unterbrochen werden und muss danach neu angelegt werden.
+
+## Restore, Update und Rollback
+
+Restore immer in ein **neues benanntes Volume** durchführen. Vorhandene produktive Volumes nicht überschreiben oder löschen. Beispiel mit bereits geprüftem Archiv und dem gesicherten Image:
+
+```powershell
+$restoreVolume = 'konverter-restore-2026-11-27'
+docker volume inspect $restoreVolume 2>$null
+if ($LASTEXITCODE -eq 0) { throw 'Restore-Volume existiert bereits' }
+docker volume create $restoreVolume
+docker run --rm --user 0 --entrypoint sh --mount "type=volume,source=$restoreVolume,target=/data" --mount "type=bind,source=$backupRoot,target=/backup,readonly" $imageId -c 'tar -C /data -xzf /backup/konverter-data.tar.gz && chown -R 1654:1654 /data'
+if ($LASTEXITCODE -ne 0) { throw 'Restore fehlgeschlagen' }
+```
+
+Vor dem App-Start Dateihashes mit der gesicherten Quelle vergleichen. Das Restore-Volume über einen Compose-Override als `konverter-data` einbinden, auf einem separaten lokalen Port starten und Healthcheck, Anmeldung, Plan, Medien und Downloads prüfen. Der Benutzer 1654 entspricht dem aktuellen App-Image; bei einem eigenen Image dessen Benutzer berücksichtigen.
+
+Vor jedem Update stoppen, vollständiges Backup erstellen und den bisherigen Image-Digest sichern. Schema-Upgrades werden beim App-Start ausgeführt und können SQLite-Tabellen umbauen. Rollback bedeutet deshalb **altes Image plus dazu passendes Backup-Volume**; ein älteres Image nicht ungeprüft gegen eine bereits migrierte Datenbank starten. Die Erstinstallation mit Secret-Datei und ein Volume-Restore wurden im Migrationsprotokoll geprüft; das tatsächliche Produktionsverfahren auf dem Zielserver bleibt abzunehmen.
+
+## Reproduzierbare Prüfungen
+
+```shell
+docker build -f Dockerfile.tests -t konverter-tests .
+docker build -t konverter-web .
+```
+
+Das Testimage enthält SDK 11 und die .NET-10-/ASP.NET-Core-10-Laufzeit. Der GitHub-Workflow baut ausschließlich die Web-Solution und das Webimage unter Linux; ein echter GitHub-Lauf setzt einen Push voraus. Rendervergleiche mit historischen Office-Ausgaben und die fachliche Freigabe lassen sich durch diese Tests nicht ersetzen.

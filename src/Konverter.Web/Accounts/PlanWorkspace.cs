@@ -26,6 +26,7 @@ public sealed class PlanWorkspace(AuthenticationStateProvider authentication, IS
     public async Task<IReadOnlyList<PlanSummary>> ListAsync(bool archived = false) { await RequireUserAsync(); return await store.ListAsync(archived); }
     public async Task<Plan?> GetAsync(Guid id) { await RequireUserAsync(); return await store.GetAsync(id); }
     public async Task<Plan> CreateAsync(string name, DateOnly date) => await store.CreateAsync(name, date, await RequireUserAsync());
+    public async Task<Plan> ImportAsync(string name, DateOnly date, IReadOnlyList<PlanItem> items) => await store.ImportAsync(name, date, items, await RequireUserAsync());
     public async Task<Plan> SaveAsync(Plan plan) { await RequireUserAsync(); return await store.SaveAsync(plan); }
     public async Task<Plan> DuplicateAsync(Guid id) => await store.DuplicateAsync(id, await RequireUserAsync());
     public async Task ArchiveAsync(Guid id, long revision) { await RequireUserAsync(); await store.ArchiveAsync(id, revision); }

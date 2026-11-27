@@ -26,6 +26,22 @@ public sealed class SqlitePlanStoreTests : IAsyncLifetime
     public async Task DisposeAsync() { await _services.DisposeAsync(); Directory.Delete(_root, true); }
 
     [Fact]
+    public async Task ImportIsAtomicAndCreatesIndependentOrderedItems()
+    {
+        var item = new PlanItem { Kind = SlideKind.Predigt, Content = "Importtext", Title = "Predigt" };
+        var imported = await _store.ImportAsync("Altplan", new(2026, 12, 24), [item, item], "importer");
+        var reopened = (await _store.GetAsync(imported.Id))!;
+        Assert.Equal(1, reopened.Revision);
+        Assert.Equal(2, reopened.Items.Count);
+        Assert.Equal("Importtext", reopened.Items[0].Content);
+        Assert.NotEqual(reopened.Items[0].Id, reopened.Items[1].Id);
+        Assert.DoesNotContain(reopened.Items, i => i.Id == item.Id);
+        await Assert.ThrowsAsync<ArgumentException>(() => _store.ImportAsync("Ungültig", new(2026, 12, 24),
+            [item with { AssetVersionId = Guid.NewGuid() }], "importer"));
+        Assert.Single(await _store.ListAsync());
+    }
+
+    [Fact]
     public async Task SaveAndReopenPreserveAllFieldsOrderAndCreator()
     {
         var plan = await _store.CreateAsync("Sonntag", new(2026, 12, 6), "creator");

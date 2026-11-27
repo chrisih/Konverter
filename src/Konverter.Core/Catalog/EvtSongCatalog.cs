@@ -26,6 +26,47 @@ public sealed class EvtSongCatalog : ISongCatalog
   private readonly object CacheLock = new();
   private readonly Dictionary<string, Gemeindelied> SongCache = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<int, Psalm> PsalmCache = new();
+  private IReadOnlyList<SongSummary>? _searchIndex;
+  public IReadOnlyList<SongSummary> Search(string? query)
+  {
+    if (string.IsNullOrWhiteSpace(query) || query.Length > 100) return [];
+    lock (CacheLock)
+    {
+      if (_searchIndex is null)
+      {
+        var source = LoadEvtSource() ?? throw new FileNotFoundException("Der Liedkatalog fehlt.");
+        EnsureDecodedEvt(source);
+        var decoded = _decodedEvt!;
+        var headerEnd = Array.IndexOf(decoded, (byte)0);
+        if (headerEnd < 0) throw new InvalidDataException("Ungültiger Katalogkopf.");
+        var legacy = !Ansi.GetString(decoded, 0, headerEnd).Contains("Version=2", StringComparison.Ordinal);
+        var index = new List<SongSummary>();
+        var start = headerEnd + 1;
+        while (start < decoded.Length - 1)
+        {
+          var end = Array.IndexOf(decoded, (byte)0, start);
+          if (end < 0) throw new InvalidDataException("Ungültiger Katalogdatensatz.");
+          var raw = Ansi.GetString(decoded, start, end - start);
+          var id = Regex.Match(raw, @"^\x0f!(Eg\d+(?:\.\d+)?)(?=[\x00-\x1f])", RegexOptions.IgnoreCase);
+          if (id.Success)
+          {
+            try
+            {
+              var song = ReadSongFromEvtRecord(raw, legacy, source.Name, id.Groups[1].Value);
+              if (song.Verses.Count > 0) index.Add(new(song.Number, song.Title, song.Verses.Keys.Order().ToArray()));
+            }
+            catch (InvalidDataException) { /* Unsupported text records are not offered as selectable songs. */ }
+          }
+          start = end + 1;
+        }
+        _searchIndex = index;
+      }
+      var search = query.Trim();
+      if (search.StartsWith("EG ", StringComparison.OrdinalIgnoreCase)) search = search[3..].Trim();
+      return _searchIndex.Where(s => s.Number.Contains(search, StringComparison.OrdinalIgnoreCase)
+        || s.Title.Contains(search, StringComparison.OrdinalIgnoreCase)).Take(20).ToArray();
+    }
+  }
   private readonly Encoding Ansi = CreateAnsiEncoding();
   private byte[]? _decodedEvt;
   private string? _decodedEvtSource;

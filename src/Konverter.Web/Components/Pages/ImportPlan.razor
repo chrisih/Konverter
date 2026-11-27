@@ -1,0 +1,113 @@
+@page "/import"
+@attribute [Authorize(Roles = AccountSetup.PlanningRoles)]
+@using Konverter.Infrastructure.Documents
+@inject PlanWorkspace Plans
+@inject AssetWorkspace MediaWorkspace
+@inject NavigationManager Navigation
+@inject ILogger<ImportPlan> Logger
+
+<PageTitle>Excel-Plan importieren – Konverter</PageTitle>
+<h1>Excel-Plan importieren</h1>
+<NavigationLock ConfirmExternalNavigation="@(_report is not null && !_imported)" OnBeforeInternalNavigation="GuardNavigation" />
+<p>XLSX oder XLSM, Blatt „Ablauf“, Spalten B–G. Makros werden nicht ausgeführt und Formeln nicht berechnet. Lokale Medienpfade werden nur angezeigt.</p>
+<MudButton Href="/">Zur Planübersicht</MudButton>
+@if (_report is not null) { <MudButton OnClick="@(() => { _report = null; _rows.Clear(); })">Importvorschau verwerfen</MudButton> }
+<p><a href="/assets" target="_blank" rel="noopener">Medien in einem weiteren Tab hochladen</a> · <MudButton OnClick="ReloadAssetsAsync" Disabled="_busy">Medienliste aktualisieren</MudButton></p>
+@if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+<label for="legacy-upload">Arbeitsmappe auswählen (maximal 8 MiB)</label>
+<InputFile id="legacy-upload" OnChange="ReadAsync" accept=".xlsx,.xlsm" disabled="@_busy" />
+@if (_report is not null)
+{
+    <MudTextField T="string" Label="Name des importierten Ablaufs" @bind-Value="_name" MaxLength="200" />
+    <MudDatePicker Label="Gottesdienstdatum" @bind-Date="_date" DateFormat="dd.MM.yyyy" />
+    <MudAlert Severity="Severity.Warning">Lieder und Psalmen bleiben standardmäßig manuell. Bei automatischer Auflösung ausgeschriebene Folgezeilen ausdrücklich ausschließen, damit nichts doppelt erscheint. Unbekannte Zeilen sind zunächst ausgewählt und müssen geprüft oder ausgeschlossen werden.</MudAlert>
+    <p>@_rows.Count Zeilen aus „@_report.Worksheet“ · @_rows.Count(r => r.Include) ausgewählt</p>
+    @foreach (var row in _rows)
+    {
+        <MudPaper @key="row.Source.Number" Class="pa-4 my-3" Elevation="0">
+            <MudCheckBox T="bool" Label="@($"Zeile {row.Source.Number}: {row.Source.OriginalKind}")" @bind-Value="row.Include" />
+            @if (row.Source.Error is { } error) { <MudAlert Severity="Severity.Error">@error</MudAlert> }
+            @foreach (var warning in row.Source.Warnings) { <p>@warning</p> }
+            @if (row.Source.Item is { } item)
+            {
+                <strong>@item.Title</strong><p style="white-space:pre-wrap">@item.Content</p><p>@item.Subtitle · @item.Author · @item.Copyright</p>
+                @if (row.Source.MediaReference is { } reference)
+                {
+                    <p>Alte Medienreferenz: @reference</p>
+                    <MudSelect T="Guid?" Label="Hochgeladene Medienversion" @bind-Value="row.AssetId">
+                        @foreach (var asset in _assets.Where(a => a.Kind == AssetKind.Media))
+                        { <MudSelectItem T="Guid?" Value="@((Guid?)asset.Id)">@asset.OriginalName · @asset.CreatedAtUtc.ToLocalTime()</MudSelectItem> }
+                    </MudSelect>
+                }
+                @if (item.Kind is SlideKind.Gemeindelied or SlideKind.Gebet)
+                {
+                    <MudSwitch T="bool" @bind-Value="row.Automatic">Automatisch aus dem Katalog auflösen</MudSwitch>
+                    @if (row.Automatic && item.Kind == SlideKind.Gemeindelied)
+                    { <MudTextField T="string" Label="EG-Nummer und Strophen" @bind-Value="row.Selection" /> }
+                    @if (row.Automatic && item.Kind == SlideKind.Gebet)
+                    { <MudNumericField T="int?" Label="EG-Psalmnummer" @bind-Value="row.Psalm" Min="701" /> }
+                }
+            }
+        </MudPaper>
+    }
+    <MudButton OnClick="ImportAsync" Disabled="_busy" Variant="Variant.Filled" Color="Color.Primary">Ausgewählte Zeilen als neuen Ablauf importieren</MudButton>
+}
+
+@code {
+    private LegacyImportReport? _report;
+    private List<Row> _rows = [];
+    private IReadOnlyList<AssetVersion> _assets = [];
+    private bool _busy;
+    private string? _error;
+    private bool _imported;
+    private string _name = "Importierter Gottesdienst";
+    private DateTime? _date = DateTime.Today;
+    private async Task ReadAsync(InputFileChangeEventArgs args) => await RunAsync(async () =>
+    {
+        _report = null; _rows.Clear();
+        _imported = false;
+        await Plans.RequireUserAsync();
+        await using var stream = args.File.OpenReadStream(LegacyPlanImporter.MaxBytes);
+        _report = await new LegacyPlanImporter().ReadAsync(stream, args.File.Name);
+        _rows = _report.Rows.Select(r => new Row { Source = r, Selection = r.Item?.SongSelection ?? "" }).ToList();
+        _assets = await MediaWorkspace.ListAsync();
+        _name = Path.GetFileNameWithoutExtension(args.File.Name);
+    });
+    private async Task ImportAsync() => await RunAsync(async () =>
+    {
+        var selected = _rows.Where(r => r.Include).ToArray();
+        if (_date is null || selected.Length == 0) throw new InvalidDataException("Bitte Datum und mindestens eine Zeile auswählen.");
+        if (selected.Any(r => r.Source.Error is not null || r.Source.Item is null)) throw new InvalidDataException("Fehlerhafte Zeilen bitte ausdrücklich ausschließen.");
+        if (selected.Any(r => r.Source.MediaReference is not null && r.AssetId is null)) throw new InvalidDataException("Bitte alle ausgewählten Medien einer hochgeladenen Version zuordnen oder die Zeile ausschließen.");
+        var items = selected.Select(r => r.Source.Item! with { AssetVersionId = r.AssetId,
+            Mode = r.Source.MediaReference is not null ? ContentMode.Media : !r.Automatic ? ContentMode.Manual : r.Source.Item.Kind == SlideKind.Gemeindelied ? ContentMode.Song : ContentMode.Psalm,
+            SongSelection = r.Selection, PsalmNumber = r.Psalm }).ToArray();
+        var plan = await Plans.ImportAsync(_name, DateOnly.FromDateTime(_date.Value), items);
+        _imported = true;
+        Navigation.NavigateTo($"/plans/{plan.Id}");
+    });
+    private Task ReloadAssetsAsync() => RunAsync(async () => _assets = await MediaWorkspace.ListAsync());
+    private Task GuardNavigation(LocationChangingContext context)
+    {
+        if (_report is not null && !_imported) { context.PreventNavigation(); _error = "Bitte den Import übernehmen oder die Importvorschau ausdrücklich verwerfen."; }
+        return Task.CompletedTask;
+    }
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true; _error = null;
+        try { await action(); }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or UnauthorizedAccessException or IOException) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "Excel-Import fehlgeschlagen"); _error = "Import fehlgeschlagen. Bitte die Arbeitsmappe prüfen."; }
+        finally { _busy = false; }
+    }
+    private sealed class Row
+    {
+        public required LegacyImportRow Source { get; init; }
+        public bool Include { get; set; } = true;
+        public Guid? AssetId { get; set; }
+        public bool Automatic { get; set; }
+        public string Selection { get; set; } = "";
+        public int? Psalm { get; set; }
+    }
+}

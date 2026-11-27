@@ -38,7 +38,9 @@ Auf anderen Systemen mit passendem SDK dieselben Argumente direkt mit `dotnet` a
 - Vorlagenprüfung direkt aus Open XML: Folienmaße, Layouts, Platzhalter und Schriftarten. Beide Originalvorlagen werden beim ersten Start übernommen.
 - Exportaufträge je Ablauf erstellen, anzeigen und abbrechen. Bei aktiviertem Rendering verarbeitet ein getrennter Workerprozess beide Ziele; geschützte PPTX-Downloads und PNG-Vorschauen stehen nach erfolgreichem Abschluss bereit. Ein Auftrag speichert Planrevision, aufgelöste Texte und Dateiversionen dauerhaft.
 
-**Speichern erfolgt über „Ablauf speichern“; Auto-Speichern ist noch nicht aktiv.** Noch nicht gespeichert eingegebene Änderungen können beim Schließen der Sitzung verloren gehen; beim Verlassen wird gewarnt. Dropbox-Webanbindung und Altimport fehlen noch. Die Beispiel-Compose-Konfiguration bindet ausschließlich an die lokale Netzwerkschnittstelle; die vollständige Betriebsabnahme steht noch aus.
+**Speichern erfolgt über „Ablauf speichern“ oder zuschaltbares Autosave nach 1,5 Sekunden Eingabepause.** Konflikte stoppen Autosave und erhalten die Eingaben. Rückgängig/Wiederholen behält bis zu 50 Bearbeitungsstände in der Sitzung. Ablaufpunkte lassen sich ziehen oder mit den Pfeilschaltflächen umordnen. Die Liedsuche findet Titel und EG-Nummern; die Strophenauswahl bleibt bearbeitbar. Ungespeicherte Eingaben werden beim Verlassen geschützt. Die vollständige fachliche Abnahme steht noch aus.
+
+Excel-Altpläne lassen sich über „Excel-Plan importieren“ prüfen und als neue Pläne übernehmen. Dropbox-Dateien können nach administrativer Verbindung als feste lokale Dateiversionen übernommen werden. Einzelheiten und Betriebsverfahren stehen in der [Betriebsanleitung](./docs/Betrieb-Web.md).
 
 ## Daten und Migrationen
 
@@ -83,7 +85,7 @@ Die Beispielkonfiguration startet genau einen Container auf <http://127.0.0.1:80
 
 ## Migration fortsetzen
 
-Der [Migrationsplan](./docs/Migrationsplan-Web-Net10.md) definiert Architektur und Abnahme. Das [Umsetzungsprotokoll](./docs/Umsetzungsprotokoll-Web.md) hält Prüfungen und offene Voraussetzungen fest. Nächster Schwerpunkt ist weiterhin M01: Rendering und Schriften im Zielcontainer mit Office-Referenzen vergleichen. Anschließend folgen Betriebsabnahme, Altimport und die verbleibenden Editorfunktionen.
+Der [Migrationsplan](./docs/Migrationsplan-Web-Net10.md) definiert Architektur und Abnahme. Das [Umsetzungsprotokoll](./docs/Umsetzungsprotokoll-Web.md) hält Prüfungen und offene Voraussetzungen fest. Offen bleiben insbesondere die echte Dropbox-Anmeldung mit der vorgesehenen App, historische Office-Referenzen, Font-/Lizenzfreigabe und die fachliche Abnahme auf dem Zielserver.
 
 ## Rendering ohne Office erproben
 
@@ -95,7 +97,7 @@ Der separate RenderWorker verwendet Aspose.Slides 26.11 für alle zehn Layouttyp
 
 Pro Lauf entsteht ein eigenes Verzeichnis mit zwei Präsentationen, PNG-Vorschauen und einem JSON-Bericht mit Laufzeit, Speicherhöchststand, benötigten Fonts und Schriftartersetzungen. Der Worker lädt die mitgelieferten Google-Fonts Montserrat und Arimo; Arimo ersetzt Arial nur, wenn Arial nicht verfügbar ist. Für KG Broken Vessels Sketch wird Montserrat als expliziter Ersatz verwendet, da es nicht zu den mitgelieferten Google-Fonts gehört. Beide Fonts stehen unter OFL 1.1; die Lizenztexte liegen bei den Fontdateien. Unter Linux wurden beide Ziele mit je 17 Folien und Vorschauen gerendert. Der frühere PowerPoint-Pixelvergleich wurde noch ohne diese Fonts ausgeführt und ist kein aktueller Font-Nachweis. Historische Office-Ausgaben, der exakte KG-Font und eine lizenzierte Aspose-Engine fehlen weiterhin; daher bleibt M01 offen.
 
-Für die noch ausstehende Linux-Probe gibt es ein separates [Dockerfile](./Dockerfile.render-probe):
+Für die wiederholbare Linux-Probe gibt es ein separates [Dockerfile](./Dockerfile.render-probe):
 
 ```shell
 docker build -f Dockerfile.render-probe -t konverter-render-probe .
@@ -122,6 +124,6 @@ $env:Rendering__DotnetPath = Join-Path ([Environment]::GetFolderPath('LocalAppli
 
 Bei einer normalen SDK-Installation `Rendering__DotnetPath` auf den installierten dotnet-Host setzen oder für die PATH-Auflösung weglassen. `Rendering__LicensePath` und `Rendering__FontDirectory` zeigen auf eine vorhandene Lizenzdatei bzw. ein Schriftverzeichnis; im Container diese schreibgeschützt einbinden. Die Renderingkonfiguration ist getrennt von den Umgebungsvariablen der eigenständigen Probe.
 
-Ein Dispatcher verarbeitet jeweils einen Auftrag. Vor dem Start kopiert er ausschließlich referenzierte Versionen und prüft Länge und SHA-256. Standardgrenzen: 180 Sekunden einschließlich Bereitstellung, 1536 MiB Worker-Arbeitsspeicher (`Rendering__TimeoutSeconds` / `Rendering__MaxMemoryMiB`). Die Speichergrenze wird periodisch geprüft und ist keine harte Betriebssystemgrenze. Für harte Grenzen zusätzlich Containerressourcen festlegen. Abbruch und Reservierung werden spätestens beim nächsten Worker-Heartbeat geprüft (alle fünf Sekunden). Fehlerdiagnosen werden begrenzt im Serverlog erfasst; im Browser erscheinen kontrollierte Meldungen.
+Ein Dispatcher verarbeitet jeweils einen Auftrag; jedes Ausgabeziel läuft nacheinander in einem frischen Workerprozess, damit native Caches zwischen Stream und Beamer freigegeben werden. Vor dem Start werden referenzierte Versionen kopiert und Länge/SHA-256 geprüft. Standardgrenzen: insgesamt 180 Sekunden einschließlich Bereitstellung und 3072 MiB je Worker (`Rendering__TimeoutSeconds` / `Rendering__MaxMemoryMiB`). Die Speichergrenze wird periodisch geprüft. Compose begrenzt den gesamten Container zusätzlich auf 4 GiB, zwei CPUs und 128 Prozesse. Diese Werte sind auf dem Zielserver zu prüfen. Ein importierter Plan mit je 31 Folien wurde innerhalb dieser Grenzen erfolgreich gerendert; die Container-Speicherspitze betrug rund 2,8 GiB. Der bisherige Standard von 1536 MiB reichte für diesen Plan nicht. Abbruch und Reservierung werden alle fünf Sekunden geprüft. Exportdiagnosen enthalten den gemessenen Worker-Spitzenarbeitssatz.
 
-Ergebnisse werden nur bei erfolgreichem Auftragsstatus ausgeliefert. Arbeitskopien und fehlgeschlagene Teilausgaben bleiben zunächst unter `jobs` im Datenverzeichnis erhalten; Aufbewahrungsregeln und Speicherbereinigung gehören noch zu M13. Der RenderWorker hat denselben Betriebssystembenutzer wie die Web-App und ist keine Sicherheits-Sandbox für Dokumente. Linux-Laufzeit, harte Ressourcengrenzen und Renderingtreue sind weiterhin abzunehmen.
+Ergebnisse werden nur bei erfolgreichem Auftragsstatus ausgeliefert; die Statusseite aktualisiert sich automatisch und bietet beide Präsentationen auch als ZIP an. Einzelne Arbeitskopien werden nach Auftragsende entfernt. `Storage__ExportRetentionDays` aktiviert optional die stündliche Bereinigung abgelaufener Exportdateien; Standard `0` behält Ergebnisse. Quellmedien, Pläne und Auftragsprotokolle werden dabei erhalten. Der Healthcheck prüft Datenbank und Schreibzugriff. Neue Uploads und Renderstarts benötigen mindestens 512 MiB Reserve. Der RenderWorker läuft unter demselben Betriebssystembenutzer wie die Web-App und ist keine Dokument-Sandbox. Renderingtreue und Betrieb auf dem tatsächlichen Zielserver bleiben abzunehmen.

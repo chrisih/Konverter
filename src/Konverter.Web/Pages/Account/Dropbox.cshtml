@@ -1,0 +1,13 @@
+@page "/account/dropbox"
+@model Konverter.Web.Pages.Account.DropboxModel
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Dropbox – Konverter</title><link rel="stylesheet" href="/app.css"/></head>
+<body><main class="account-page"><h1>Dropbox-Bibliothek verbinden</h1><p><a href="/assets">Zur Medienbibliothek</a></p>
+@if (Request.Query.ContainsKey("error")) { <p role="alert">Die Anmeldung wurde abgebrochen oder konnte nicht bestätigt werden. Bitte erneut verbinden.</p> }
+@if (!Model.Configured) { <p>Die Dropbox-App ist noch nicht konfiguriert. App-Key und Secret-Datei bitte in der Serverkonfiguration hinterlegen.</p> }
+else {
+<p>@(Model.Connected ? "Eine Dropbox-Verbindung ist gespeichert." : "Keine Dropbox-Verbindung gespeichert.")</p>
+<form method="post" asp-page-handler="Connect"><button type="submit">Bei Dropbox anmelden und Bibliothek freigeben</button></form>
+@if (Model.Connected) { <form method="post" asp-page-handler="Disconnect"><button type="submit">Lokale Verbindung entfernen</button></form> }
+<p>Es werden nur Lesezugriffe angefordert. Bereits übernommene Dateien bleiben nach dem Trennen nutzbar. Die App-Freigabe kann zusätzlich im Dropbox-Konto widerrufen werden.</p>
+}
+</main></body></html>

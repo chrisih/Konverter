@@ -2,9 +2,20 @@
 @attribute [Authorize(Roles = AccountSetup.PlanningRoles)]
 @inject AssetWorkspace Workspace
 @inject ILogger<Assets> Logger
+@inject DropboxWorkspace Dropbox
 
 <PageTitle>Medien und Vorlagen – Konverter</PageTitle>
 <h1>Medien und Vorlagen</h1>
+<AuthorizeView Roles="Administrator"><a href="/account/dropbox" data-enhance-nav="false">Dropbox-Verbindung verwalten</a></AuthorizeView>
+<MudPaper Class="pa-4 mb-4" Elevation="0">
+    <MudTextField T="string" Label="Dropbox nach Dateititel durchsuchen" @bind-Value="_query" MaxLength="100" />
+    <MudButton OnClick="SearchDropboxAsync" Disabled="_busy">Dropbox durchsuchen</MudButton>
+    <p>Maximal 100 Treffer. Bei mehreren Treffern die gewünschte Datei und Revision ausdrücklich auswählen.</p>
+    @foreach (var file in _dropboxFiles)
+    {
+        <p>@file.Path · Revision @file.Revision <MudButton OnClick="@(() => ImportDropboxAsync(file))" Disabled="_busy">Diese Version übernehmen</MudButton></p>
+    }
+</MudPaper>
 <p class="intro">Lade Bilder, Präsentationen und Vorlagen hoch. Jeder Upload ist eine unveränderliche Version; bestehende Pläne behalten ihre bisherige Dateizuordnung.</p>
 @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert> }
 @if (_message is not null) { <MudAlert Severity="Severity.Success" Class="mb-4">@_message</MudAlert> }
@@ -41,6 +52,25 @@
     private bool _busy;
     private string? _error;
     private string? _message;
+    private string _query = "";
+    private IReadOnlyList<Konverter.Web.Integrations.DropboxFile> _dropboxFiles = [];
+    private async Task SearchDropboxAsync() => await DropboxActionAsync(async () =>
+    { _dropboxFiles = await Dropbox.SearchAsync(_query); _message = $"{_dropboxFiles.Count} Dropbox-Treffer."; });
+    private async Task ImportDropboxAsync(Konverter.Web.Integrations.DropboxFile file) => await DropboxActionAsync(async () =>
+    {
+        var asset = await Dropbox.ImportAsync(file);
+        _assets = await Workspace.ListAsync(); _message = $"{asset.OriginalName} wurde als feste Dateiversion übernommen.";
+    });
+    private async Task DropboxActionAsync(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true; _error = _message = null;
+        try { await action(); }
+        catch (Exception ex) when (ex is InvalidDataException or UnauthorizedAccessException or Konverter.Infrastructure.Storage.InsufficientStorageException) { _error = ex.Message; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { _error = "Dropbox ist momentan nicht erreichbar. Bitte erneut versuchen."; }
+        catch (Exception ex) { Logger.LogError("Dropbox-Übernahme fehlgeschlagen ({ErrorType})", ex.GetType().Name); _error = "Die Dropbox-Datei konnte nicht übernommen werden."; }
+        finally { _busy = false; }
+    }
     protected override async Task OnInitializedAsync() => _assets = await Workspace.ListAsync();
     private void ResetVersion() => _logicalId = null;
     private async Task UploadAsync(InputFileChangeEventArgs args)
@@ -55,6 +85,7 @@
             _message = $"{version.OriginalName} wurde als neue Version gespeichert.";
         }
         catch (Exception ex) when (ex is InvalidDataException or UnauthorizedAccessException) { _error = ex.Message; }
+        catch (Konverter.Infrastructure.Storage.InsufficientStorageException ex) { _error = ex.Message; }
         catch (IOException) { _error = "Die Datei konnte nicht gelesen werden oder ist größer als 32 MiB."; }
         catch (Exception ex) { Logger.LogError(ex, "Upload fehlgeschlagen"); _error = "Die Datei konnte nicht gespeichert werden. Bitte erneut versuchen."; }
         finally { _busy = false; }

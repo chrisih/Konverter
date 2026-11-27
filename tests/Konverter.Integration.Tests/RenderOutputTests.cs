@@ -4,6 +4,9 @@ using Konverter.Core.Rendering;
 using Konverter.Infrastructure.Storage;
 using Konverter.Web.Rendering;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Konverter.Integration.Tests;
 
@@ -66,6 +69,35 @@ public sealed class RenderOutputTests : IAsyncLifetime
         Assert.Null(await _outputs.OpenAsync(id, PresentationTarget.Stream, 2));
         Assert.Null(await _outputs.OpenAsync(id, (PresentationTarget)99, null));
         Assert.Null(await _outputs.OpenAsync(Guid.NewGuid(), PresentationTarget.Stream, null));
+    }
+
+    [Fact]
+    public async Task RetentionRemovesOnlyExpiredGeneratedBytesAndKeepsAuditRecords()
+    {
+        var old = await SeedAsync(RenderJobStatus.Succeeded);
+        var current = await SeedAsync(RenderJobStatus.Succeeded);
+        await using (var db = _factory.CreateDbContext())
+        {
+            var job = await db.RenderJobs.SingleAsync(j => j.Id == old);
+            job.FinishedAtUtcTicks = DateTimeOffset.UtcNow.AddDays(-3).UtcTicks;
+            await db.SaveChangesAsync();
+        }
+        var original = Path.Combine(_root, "original-asset.txt");
+        await File.WriteAllTextAsync(original, "preserve");
+        using var services = new ServiceCollection().AddSingleton<IDbContextFactory<AppDbContext>>(_factory).BuildServiceProvider();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Storage:ExportRetentionDays"] = "1" }).Build();
+        using var service = new ExportRetentionService(services.GetRequiredService<IServiceScopeFactory>(), _outputs, configuration, NullLogger<ExportRetentionService>.Instance);
+        await service.StartAsync(CancellationToken.None);
+        try
+        {
+            for (var attempt = 0; attempt < 100 && Directory.Exists(_outputs.ResultDirectory(old)); attempt++) await Task.Delay(20);
+            Assert.False(Directory.Exists(_outputs.ResultDirectory(old)));
+            Assert.True(Directory.Exists(_outputs.ResultDirectory(current)));
+            Assert.True(File.Exists(original));
+            await using var db = _factory.CreateDbContext();
+            Assert.Equal(2, await db.RenderJobs.CountAsync());
+        }
+        finally { await service.StopAsync(CancellationToken.None); }
     }
 
     [Fact]

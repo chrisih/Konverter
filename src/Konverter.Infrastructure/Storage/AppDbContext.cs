@@ -45,10 +45,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<StoredPlanItem> PlanItems => Set<StoredPlanItem>();
     public DbSet<StoredAssetVersion> AssetVersions => Set<StoredAssetVersion>();
     public DbSet<StoredRenderJob> RenderJobs => Set<StoredRenderJob>();
+    public DbSet<StoredDropboxConnection> DropboxConnections => Set<StoredDropboxConnection>();
+    public DbSet<StoredDropboxAsset> DropboxAssets => Set<StoredDropboxAsset>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<StoredDropboxAsset>().HasKey(a => new { a.FileId, a.Revision });
+        builder.Entity<StoredDropboxAsset>().HasOne<StoredAssetVersion>().WithMany().HasForeignKey(a => a.AssetVersionId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<StoredRenderJob>().HasIndex(j => new { j.Status, j.CreatedAtUtcTicks });
         builder.Entity<StoredRenderJob>().HasMany(j => j.Assets).WithOne().HasForeignKey(a => a.RenderJobId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<StoredRenderJobAsset>().HasKey(a => new { a.RenderJobId, a.AssetVersionId });

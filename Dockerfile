@@ -16,7 +16,7 @@ RUN dotnet publish src/Konverter.RenderWorker/Konverter.RenderWorker.csproj -c R
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS final
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core curl && rm -rf /var/lib/apt/lists/*
 RUN mkdir /data && chown $APP_UID /data
 COPY --from=build /app .
 COPY --from=build /worker ./worker
@@ -25,4 +25,5 @@ ENV ASPNETCORE_HTTP_PORTS=8080
 ENV Storage__DataPath=/data
 ENV Rendering__WorkerPath=/app/worker/Konverter.RenderWorker.dll
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD curl --fail --silent http://127.0.0.1:8080/health || exit 1
 ENTRYPOINT ["dotnet", "Konverter.Web.dll"]

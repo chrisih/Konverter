@@ -6,6 +6,26 @@ namespace Konverter.Infrastructure.Storage;
 
 public sealed class SqlitePlanStore(IDbContextFactory<AppDbContext> factory) : IPlanStore
 {
+    public async Task<Plan> ImportAsync(string name, DateOnly date, IReadOnlyList<PlanItem> items, string createdBy, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
+        if (items.Count is 0 or > 2000 || items.Any(i => !Enum.IsDefined(i.Kind) || !Enum.IsDefined(i.Mode)))
+            throw new ArgumentException("Der Import enthält keine oder ungültige Ablaufpunkte.");
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var ids = items.Select(i => i.AssetVersionId).OfType<Guid>().Distinct().ToArray();
+        if (await db.AssetVersions.CountAsync(a => ids.Contains(a.Id) && a.Kind == AssetKind.Media, cancellationToken) != ids.Length)
+            throw new ArgumentException("Eine Medienzuordnung ist ungültig.");
+        var now = DateTimeOffset.UtcNow;
+        var plan = new StoredPlan { Id = Guid.NewGuid(), Name = ValidateName(name), ServiceDate = date, Revision = 1,
+            CreatedBy = createdBy, CreatedAtUtc = now, UpdatedAtUtc = now };
+        plan.Items = items.Select((item, position) => new StoredPlanItem { Id = Guid.NewGuid(), PlanId = plan.Id, Position = position,
+            Kind = item.Kind, Mode = item.Mode, Title = item.Title, Content = item.Content, Subtitle = item.Subtitle,
+            Author = item.Author, Copyright = item.Copyright, SongSelection = item.SongSelection, PsalmNumber = item.PsalmNumber, AssetVersionId = item.AssetVersionId }).ToList();
+        db.Plans.Add(plan);
+        await db.SaveChangesAsync(cancellationToken); // One atomic insert, including all imported rows.
+        return ToPlan(plan);
+    }
+
     public async Task<IReadOnlyList<PlanSummary>> ListAsync(bool archived = false, CancellationToken cancellationToken = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);

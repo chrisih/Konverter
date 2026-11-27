@@ -53,6 +53,7 @@ public sealed class FileAssetStore(IDbContextFactory<AppDbContext> factory, ITem
         if (logicalAssetId is { } logical && !await db.AssetVersions.AnyAsync(a => a.LogicalAssetId == logical && a.Kind == kind, cancellationToken))
             throw new InvalidDataException("Die zu versionierende Datei wurde nicht gefunden.");
         Directory.CreateDirectory(_directory);
+        DiskSpace.RequireAvailable(_directory, 512L * 1024 * 1024 + MaxUploadBytes);
         var id = Guid.NewGuid();
         var key = id.ToString("N") + extension;
         var destination = Path.Combine(_directory, key);

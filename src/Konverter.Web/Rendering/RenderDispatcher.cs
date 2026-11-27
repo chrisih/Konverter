@@ -13,7 +13,7 @@ public sealed class WebRenderOptions
     public string WorkerPath { get; set; } = "";
     public string DotnetPath { get; set; } = "dotnet";
     public int TimeoutSeconds { get; set; } = 180;
-    public int MaxMemoryMiB { get; set; } = 1536;
+    public int MaxMemoryMiB { get; set; } = 3072;
     public bool AllowEvaluation { get; set; }
     public string? LicensePath { get; set; }
     public string? FontDirectory { get; set; }
@@ -58,6 +58,7 @@ public sealed class RenderDispatcher(IServiceScopeFactory scopes, WebRenderOptio
         Directory.CreateDirectory(folder);
         try
         {
+            Konverter.Infrastructure.Storage.DiskSpace.RequireAvailable(folder, 512L * 1024 * 1024);
             var assets = services.GetRequiredService<IAssetStore>();
             var paths = new Dictionary<Guid, string>();
             foreach (var asset in lease.Snapshot.Assets)
@@ -76,13 +77,23 @@ public sealed class RenderDispatcher(IServiceScopeFactory scopes, WebRenderOptio
                 paths.Add(asset.Id, path);
             }
             var inputPath = Path.Combine(folder, "input.json");
-            await File.WriteAllTextAsync(inputPath, JsonSerializer.Serialize(new RenderExecutionInput(lease.Snapshot, paths)), cancellation);
             var outputPath = Path.Combine(folder, "output");
             Directory.CreateDirectory(outputPath);
-            await new RenderProcessRunner().RunAsync(new(options.DotnetPath, options.WorkerPath,
-                TimeSpan.FromSeconds(options.TimeoutSeconds), (long)options.MaxMemoryMiB * 1024 * 1024,
-                options.AllowEvaluation, options.LicensePath, options.FontDirectory), inputPath, outputPath,
-                token => store.RenewAsync(lease.Job.Id, lease.Token, TimeSpan.FromMinutes(2), token), cancellation);
+            var renderedTargets = new List<RenderResult>();
+            // Separate processes release native caches between output profiles. Both still form one atomic job.
+            foreach (var target in lease.Snapshot.Targets)
+            {
+                await File.WriteAllTextAsync(inputPath, JsonSerializer.Serialize(new RenderExecutionInput(
+                    lease.Snapshot with { Targets = [target] }, paths)), cancellation);
+                await new RenderProcessRunner().RunAsync(new(options.DotnetPath, options.WorkerPath,
+                    TimeSpan.FromSeconds(options.TimeoutSeconds), (long)options.MaxMemoryMiB * 1024 * 1024,
+                    options.AllowEvaluation, options.LicensePath, options.FontDirectory), inputPath, outputPath,
+                    token => store.RenewAsync(lease.Job.Id, lease.Token, TimeSpan.FromMinutes(2), token), cancellation);
+                var result = JsonSerializer.Deserialize<RenderExecutionResult>(await File.ReadAllTextAsync(Path.Combine(outputPath, "result.json"), cancellation));
+                if (result?.Targets.Count != 1) throw new InvalidDataException("Ein Ausgabeziel fehlt.");
+                renderedTargets.Add(result.Targets[0]);
+            }
+            await File.WriteAllTextAsync(Path.Combine(outputPath, "result.json"), JsonSerializer.Serialize(new RenderExecutionResult(renderedTargets)), cancellation);
             await outputs.ValidateAsync(outputPath, cancellation);
             cancellation.ThrowIfCancellationRequested();
             // Publish bytes first; downloads additionally require the atomic successful job state.
@@ -95,12 +106,23 @@ public sealed class RenderDispatcher(IServiceScopeFactory scopes, WebRenderOptio
             var message = ex switch
             {
                 InvalidDataException => "Eine Auftragsdatei fehlt, wurde verändert oder die Ausgabe ist unvollständig.",
+                Konverter.Infrastructure.Storage.InsufficientStorageException => "Nicht genügend freier Speicherplatz für einen neuen Export. Bitte den Administrator verständigen.",
                 TimeoutException => "Das Rendering hat das Zeitlimit überschritten.",
+                RenderMemoryLimitException => "Das Rendering hat das konfigurierte Speicherlimit überschritten. Bitte den Administrator verständigen.",
                 OperationCanceledException => stoppingToken.IsCancellationRequested ? "Die Verarbeitung wurde beim Neustart unterbrochen."
                     : timeout.IsCancellationRequested ? "Das Rendering hat das Zeitlimit überschritten." : "Die Verarbeitung wurde abgebrochen.",
                 _ => "Die Präsentationen konnten nicht erzeugt werden. Bitte Medien, Vorlagen, Schriftarten, Renderinglizenz und Ressourcenlimits prüfen."
             };
             await store.FinishAsync(lease.Job.Id, lease.Token, false, message, CancellationToken.None);
+        }
+        finally
+        {
+            // Only generated files in this exact attempt directory; original assets and results are elsewhere.
+            foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
+            {
+                try { File.Delete(path); }
+                catch (IOException ex) { logger.LogWarning(ex, "Arbeitskopie konnte nicht entfernt werden"); }
+            }
         }
     }
 }

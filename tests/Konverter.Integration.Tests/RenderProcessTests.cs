@@ -60,7 +60,7 @@ public sealed class RenderProcessTests : IDisposable
     public async Task MemoryLimitStopsTheWorker()
     {
         await File.WriteAllTextAsync(Input, "memory");
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new RenderProcessRunner().RunAsync(
+        await Assert.ThrowsAsync<RenderMemoryLimitException>(() => new RenderProcessRunner().RunAsync(
             Options() with { MaxMemoryBytes = 64L * 1024 * 1024 }, Input, Output,
             _ => Task.FromResult(true), CancellationToken.None));
         AssertWorkerExited();

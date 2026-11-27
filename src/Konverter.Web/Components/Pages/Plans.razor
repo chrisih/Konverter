@@ -7,6 +7,7 @@
 <PageTitle>Abläufe – Konverter</PageTitle>
 <h1>Gottesdienste vorbereiten</h1>
 <p class="intro">Erstelle einen neuen Ablauf oder arbeite an einem gespeicherten Plan weiter.</p>
+<MudButton Href="/import" Class="mb-4">Excel-Plan importieren</MudButton>
 @if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert> }
 <MudPaper Class="pa-5 mb-5" Elevation="0">
     <MudTextField T="string" Label="Name des neuen Gottesdienstes" @bind-Value="_name" MaxLength="200" />

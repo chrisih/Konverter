@@ -119,6 +119,7 @@ public sealed class PlanCompilerTests
 
     private sealed class TestCatalog(int psalmVerseCount = 5) : ISongCatalog
     {
+        public IReadOnlyList<SongSummary> Search(string? query) => [];
         public Gemeindelied ReadSong(int songNumber) => new(songNumber.ToString(), "Katalogtitel",
             new Dictionary<int, string> { [1] = "eins\r\nzwei\r\ndrei\r\nvier", [3] = "Strophe drei" });
 

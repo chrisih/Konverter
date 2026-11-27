@@ -4,6 +4,7 @@ namespace Konverter.Infrastructure.Rendering;
 
 public sealed record RenderProcessOptions(string DotnetPath, string WorkerPath, TimeSpan Timeout, long MaxMemoryBytes,
     bool AllowEvaluation = false, string? LicensePath = null, string? FontDirectory = null);
+public sealed class RenderMemoryLimitException() : InvalidOperationException("Das Rendering hat das Speicherlimit überschritten.");
 
 /// <summary>Runs one native conversion at a time outside the web process.</summary>
 public sealed class RenderProcessRunner
@@ -42,7 +43,7 @@ public sealed class RenderProcessRunner
                 cancellationToken.ThrowIfCancellationRequested();
                 if (watch.Elapsed > options.Timeout) throw new TimeoutException("Das Rendering hat das Zeitlimit überschritten.");
                 process.Refresh();
-                if (process.WorkingSet64 > options.MaxMemoryBytes) throw new InvalidOperationException("Das Rendering hat das Speicherlimit überschritten.");
+                if (process.WorkingSet64 > options.MaxMemoryBytes) throw new RenderMemoryLimitException();
                 if (watch.Elapsed >= heartbeat)
                 {
                     if (!await keepLease(cancellationToken)) throw new OperationCanceledException("Der Auftrag wurde abgebrochen oder seine Reservierung ist abgelaufen.");

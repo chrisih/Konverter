@@ -5,6 +5,7 @@ public interface IPlanStore
     Task<IReadOnlyList<PlanSummary>> ListAsync(bool archived = false, CancellationToken cancellationToken = default);
     Task<Plan?> GetAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Plan> CreateAsync(string name, DateOnly date, string createdBy, CancellationToken cancellationToken = default);
+    Task<Plan> ImportAsync(string name, DateOnly date, IReadOnlyList<PlanItem> items, string createdBy, CancellationToken cancellationToken = default);
     Task<Plan> SaveAsync(Plan plan, CancellationToken cancellationToken = default);
     Task<Plan> DuplicateAsync(Guid id, string createdBy, CancellationToken cancellationToken = default);
     Task ArchiveAsync(Guid id, long revision, CancellationToken cancellationToken = default);
