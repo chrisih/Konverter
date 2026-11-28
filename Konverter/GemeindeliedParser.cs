@@ -28,6 +28,10 @@ public static class GemeindeliedParser
     @"^EG\s*(?<number>\d+)(?:\.(?<suffix>\d+))?\s+(?<title>.+?)\s*$",
     RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+  private static readonly Regex WSongHeading = new(
+    @"^W\s*(?<number>\d+)\s+(?<title>.+?)\s*$",
+    RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
   private static readonly Regex VerseHeading = new(
     @"^\s*(?<number>\d+)\s*[.)]\s*(?<text>.*)$",
     RegexOptions.Compiled);
@@ -130,7 +134,24 @@ public static class GemeindeliedParser
         throw new FileNotFoundException("Die EVT-Datei fuer Gemeindelieder wurde nicht gefunden.");
 
       EnsureDecodedEvt(source);
-      var song = ReadSongFromEvtRecord(_decodedEvt!, source.Name, recordId);
+      var record = TryFindEvtRecord(_decodedEvt!, source.Name, recordId);
+      Gemeindelied song;
+      if (record.HasValue)
+      {
+        song = ReadSongFromEvtRecord(record.Value.Raw, record.Value.Legacy, source.Name, recordId);
+      }
+      else
+      {
+        var fallbackRecordId = $"W{songNumber}";
+        var fallbackRecord = TryFindEvtRecord(_decodedEvt!, source.Name, fallbackRecordId);
+        if (!fallbackRecord.HasValue)
+          throw new FileNotFoundException(
+            $"Datensatz '{recordId}' und Fallback-Datensatz '{fallbackRecordId}' wurden in '{source.Name}' nicht gefunden.",
+            source.Name);
+
+        song = ReadSongFromWRecord(fallbackRecord.Value.Raw, fallbackRecord.Value.Legacy, songNumber);
+      }
+
       SongCache[recordId] = song;
       return song;
     }
@@ -247,6 +268,30 @@ public static class GemeindeliedParser
   {
     var (raw, legacy) = FindEvtRecord(decoded, path, recordId);
     return ReadSongFromEvtRecord(raw, legacy, path, recordId);
+  }
+
+  private static Gemeindelied ReadSongFromWRecord(string raw, bool legacy, int songNumber)
+  {
+    var paragraphs = ReadEvtParagraphs(raw, legacy);
+    var headingIndex = paragraphs.FindIndex(paragraph =>
+    {
+      if (paragraph.Style != 0x0e)
+        return false;
+
+      var heading = WSongHeading.Match(paragraph.Text.Trim());
+      return heading.Success && int.Parse(heading.Groups["number"].Value) == songNumber;
+    });
+    if (headingIndex < 0)
+      throw new InvalidDataException($"Der EVT-Datensatz 'W{songNumber}' hat keinen passenden Titel.");
+
+    var heading = WSongHeading.Match(paragraphs[headingIndex].Text.Trim());
+    var lines = paragraphs
+      .Skip(headingIndex + 1)
+      .Where(paragraph => paragraph.Style == 0x09 || paragraph.Style == 0x01)
+      .Select(paragraph => paragraph.Text.TrimEnd())
+      .ToArray();
+
+    return ReadSongFromLines(lines, -1, heading.Groups["title"].Value, songNumber);
   }
 
   private static Gemeindelied ReadSongFromEvtRecord(
