@@ -1,7 +1,6 @@
 using System.Text.Json;
-using Aspose.Slides;
 using Konverter.Core.Rendering;
-using Konverter.Rendering.Aspose;
+using Konverter.Rendering.OpenXml;
 
 internal static class RenderCommand
 {
@@ -13,16 +12,16 @@ internal static class RenderCommand
                 ?? throw new InvalidDataException("Auftragsdaten fehlen.");
             if (input.Snapshot.SchemaVersion != 1 || input.Snapshot.Targets.Count is < 1 or > 2)
                 throw new InvalidDataException("Unbekannte Auftragsversion.");
-            var license = Environment.GetEnvironmentVariable("KONVERTER_ASPOSE_LICENSE");
-            if (!string.IsNullOrWhiteSpace(license)) new License().SetLicense(license);
-            if (!new License().IsLicensed() && Environment.GetEnvironmentVariable("KONVERTER_ALLOW_EVALUATION") != "true")
-                throw new InvalidDataException("Keine Renderinglizenz konfiguriert.");
-            var renderer = new AsposePresentationRenderer();
+            var renderer = new LibreOfficePresentationRenderer();
+            using var fonts = new FontconfigSession();
+            using var legacy = new LegacyPresentationSession();
             var assets = input.Snapshot.Assets.Where(a => a.Kind == Konverter.Core.Assets.AssetKind.Media)
                 .ToDictionary(a => a.Id, a => new RenderAsset(input.AssetPaths[a.Id], a.MediaType.StartsWith("image/", StringComparison.Ordinal)
                     ? RenderAssetKind.Image : RenderAssetKind.Presentation));
+            foreach (var pair in assets.Where(a => a.Value.Kind == RenderAssetKind.Presentation).ToArray())
+                assets[pair.Key] = pair.Value with { Path = legacy.Normalize(pair.Value.Path) };
             var fontWarnings = await RenderFontLoader.PrepareAsync(input.Snapshot.Targets.Select(t => input.AssetPaths[t.TemplateVersionId])
-                .Concat(assets.Values.Where(a => a.Kind == RenderAssetKind.Presentation).Select(a => a.Path)));
+                .Concat(assets.Values.Where(a => a.Kind == RenderAssetKind.Presentation).Select(a => a.Path)), fonts);
             var results = new List<RenderResult>();
             foreach (var target in input.Snapshot.Targets)
             {

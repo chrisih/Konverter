@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace Konverter.Infrastructure.Rendering;
 
 public sealed record RenderProcessOptions(string DotnetPath, string WorkerPath, TimeSpan Timeout, long MaxMemoryBytes,
-    bool AllowEvaluation = false, string? LicensePath = null, string? FontDirectory = null,
+    string? FontDirectory = null,
     string? GoogleFontCacheDirectory = null);
 public sealed class RenderMemoryLimitException() : InvalidOperationException("Das Rendering hat das Speicherlimit überschritten.");
 
@@ -27,10 +27,12 @@ public sealed class RenderProcessRunner
         foreach (var name in new[] { "PATH", "SystemRoot", "SystemDrive", "WINDIR", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PROGRAMDATA",
             "TEMP", "TMP", "HOME", "DOTNET_ROOT", "LD_LIBRARY_PATH", "LANG" })
             if (inherited.TryGetValue(name, out var value)) start.Environment[name] = value;
-        start.Environment["KONVERTER_ALLOW_EVALUATION"] = options.AllowEvaluation ? "true" : "false";
-        if (options.LicensePath is not null) start.Environment["KONVERTER_ASPOSE_LICENSE"] = options.LicensePath;
         if (options.FontDirectory is not null) start.Environment["KONVERTER_FONT_DIRECTORY"] = options.FontDirectory;
         if (options.GoogleFontCacheDirectory is not null) start.Environment["KONVERTER_GOOGLE_FONT_CACHE"] = options.GoogleFontCacheDirectory;
+        Directory.CreateDirectory(outputDirectory);
+        var temporaryDirectory = Path.Combine(Path.GetFullPath(outputDirectory), ".native-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temporaryDirectory);
+        start.Environment["TMPDIR"] = temporaryDirectory;
         using var process = new Process { StartInfo = start };
         if (!process.Start()) throw new InvalidOperationException("Der RenderWorker konnte nicht gestartet werden.");
         // Drain both pipes; retain at most 4 KiB of stderr for server diagnostics.
@@ -45,7 +47,7 @@ public sealed class RenderProcessRunner
                 cancellationToken.ThrowIfCancellationRequested();
                 if (watch.Elapsed > options.Timeout) throw new TimeoutException("Das Rendering hat das Zeitlimit überschritten.");
                 process.Refresh();
-                if (process.WorkingSet64 > options.MaxMemoryBytes) throw new RenderMemoryLimitException();
+                if (ProcessMemory.WorkingSetIncludingChildren(process.Id) > options.MaxMemoryBytes) throw new RenderMemoryLimitException();
                 if (watch.Elapsed >= heartbeat)
                 {
                     if (!await keepLease(cancellationToken)) throw new OperationCanceledException("Der Auftrag wurde abgebrochen oder seine Reservierung ist abgelaufen.");
@@ -62,6 +64,7 @@ public sealed class RenderProcessRunner
             if (!process.HasExited) process.Kill(entireProcessTree: true);
             await process.WaitForExitAsync(CancellationToken.None);
             await Task.WhenAll(stdout, stderr);
+            Directory.Delete(temporaryDirectory, recursive: true);
         }
     }
 

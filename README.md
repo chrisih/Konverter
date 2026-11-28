@@ -81,53 +81,49 @@ export KONVERTER_ADMIN_PASSWORD_FILE=/absoluter/pfad/admin-password.txt
 docker compose up --build
 ```
 
-Die Beispielkonfiguration startet genau einen Container auf <http://127.0.0.1:8080>. Sie bindet die Passwortdatei als Secret ein und speichert Daten und Schlüssel im Volume `konverter-data` unter `/data`. Der initiale Benutzername ist `admin` und lässt sich mit `KONVERTER_ADMIN_USER` ändern. Das Dockerfile verwendet das per `global.json` gepinnte SDK 11 zum Bauen; Web-App und Worker zielen weiterhin auf .NET 10 und laufen auf ASP.NET Core 10. Das Build-only-Paket `Microsoft.AspNetCore.App.Internal.Assets` stellt sicher, dass auch das Blazor-Frameworkskript im Linux-Image enthalten ist. Das Image enthält Web-App und separaten Worker; Rendering ist standardmäßig deaktiviert. `KONVERTER_RENDERING_ENABLED=true` aktiviert den Dispatcher. Ein ausdrücklich gewünschter Evaluierungsbetrieb lässt sich mit `KONVERTER_RENDERING_ALLOW_EVALUATION=true` aktivieren. Ohne diese Option benötigt der Worker eine passende Lizenz. Der Linux-Test mit temporärem benanntem Volume hat Planerstellung, Containerneustart ohne Bootstrap-Zugangsdaten sowie Backup und Restore in ein separates Testvolume geprüft. Secret-Handling und Produktionsabnahme bleiben offen.
+Die Beispielkonfiguration startet genau einen Container auf <http://127.0.0.1:8080>. Sie bindet die Passwortdatei als Secret ein und speichert Daten und Schlüssel im Volume `konverter-data` unter `/data`. Der initiale Benutzername ist `admin` und lässt sich mit `KONVERTER_ADMIN_USER` ändern. Das Dockerfile verwendet das per `global.json` gepinnte SDK 11 zum Bauen; Web-App und Worker zielen weiterhin auf .NET 10 und laufen auf ASP.NET Core 10. Das Build-only-Paket `Microsoft.AspNetCore.App.Internal.Assets` stellt sicher, dass auch das Blazor-Frameworkskript im Linux-Image enthalten ist. Das Image enthält Web-App und separaten Worker; Rendering ist standardmäßig deaktiviert. `KONVERTER_RENDERING_ENABLED=true` aktiviert den Dispatcher. Der Export verwendet ausschließlich kostenlose Komponenten; eine Renderinglizenz oder Evaluierungsoption ist nicht erforderlich. Der Linux-Test mit temporärem benanntem Volume hat Planerstellung, Containerneustart ohne Bootstrap-Zugangsdaten sowie Backup und Restore in ein separates Testvolume geprüft. Secret-Handling und Produktionsabnahme bleiben offen.
 
 ## Migration fortsetzen
 
-Der [Migrationsplan](./docs/Migrationsplan-Web-Net10.md) definiert Architektur und Abnahme. Das [Umsetzungsprotokoll](./docs/Umsetzungsprotokoll-Web.md) hält Prüfungen und offene Voraussetzungen fest. Offen bleiben insbesondere die echte Dropbox-Anmeldung mit der vorgesehenen App, historische Office-Referenzen, Font-/Lizenzfreigabe und die fachliche Abnahme auf dem Zielserver.
+Der [Migrationsplan](./docs/Migrationsplan-Web-Net10.md) definiert Architektur und Abnahme. Das [Umsetzungsprotokoll](./docs/Umsetzungsprotokoll-Web.md) hält Prüfungen und offene Voraussetzungen fest. Offen bleiben insbesondere die echte Dropbox-Anmeldung mit der vorgesehenen App, historische Office-Referenzen, Fontfreigabe und die fachliche Abnahme auf dem Zielserver.
 
-## Rendering ohne Office erproben
+## Rendering mit kostenlosen Komponenten
 
-Der separate RenderWorker verwendet Aspose.Slides 26.11 für alle zehn Layouttypen, Lied-/Psalmtexte und importierte PPTX/PPT/PNG-Dateien. Die Engine wird ausschließlich im Worker geladen. Ohne Lizenz läuft die Probe mit Einschränkungen und Wasserzeichen; eine Produktionsentscheidung ist damit nicht getroffen.
+Der Worker verwendet **Open XML SDK 3.5.1** zum Erzeugen bearbeitbarer PPTX-Dateien aus den vorhandenen POTX-Layouts. **LibreOffice Impress** rendert Präsentationen zu PDF und konvertiert alte PPT-Dateien; **Poppler** erzeugt daraus PNG-Vorschauen. Es gibt keine kostenpflichtige Renderingkomponente, Lizenzdatei, Wasserzeichen oder Evaluierungsbegrenzung mehr. Das vollständige Rendering wird im Linux-Docker-Image unterstützt; Webentwicklung und die verwalteten Tests funktionieren weiterhin unter Windows.
 
-```powershell
-./tools/Invoke-Dotnet.ps1 run --project src/Konverter.RenderWorker -c Release -- probe . artifacts/render-probe
-```
+Alle zehn Layouttypen, Lied-/Psalmtexte, PNG/JPEG-Bilder und importierte PPTX/PPT werden verarbeitet. Importierte Präsentationen werden wie bisher als Bilder in das Ziellayout eingebunden. Die ursprünglichen Master und Layouts bleiben erhalten. LibreOffice und PowerPoint können Textumbruch und einzelne Effekte unterschiedlich darstellen; historische Office-Referenzen und die fachliche Abnahme bleiben erforderlich.
 
-Pro Lauf entsteht ein eigenes Verzeichnis mit zwei Präsentationen, PNG-Vorschauen und einem JSON-Bericht mit Laufzeit, Speicherhöchststand, benötigten Fonts und Schriftartersetzungen. Der Worker lädt die mitgelieferten Google-Fonts Montserrat und Arimo; Arimo ersetzt Arial nur, wenn Arial nicht verfügbar ist. Für KG Broken Vessels Sketch wird Montserrat als expliziter Ersatz verwendet, da es nicht zu den mitgelieferten Google-Fonts gehört. Beide Fonts stehen unter OFL 1.1; die Lizenztexte liegen bei den Fontdateien. Unter Linux wurden beide Ziele mit je 17 Folien und Vorschauen gerendert. Der frühere PowerPoint-Pixelvergleich wurde noch ohne diese Fonts ausgeführt und ist kein aktueller Font-Nachweis. Historische Office-Ausgaben, der exakte KG-Font und eine lizenzierte Aspose-Engine fehlen weiterhin; daher bleibt M01 offen.
+Fehlende Originalfonts werden vor jedem Export automatisch aus dem offiziellen Google-Fonts-Repository nachgeladen, soweit dort verfügbar. Alle Schriftschnitte und Lizenztexte werden persistent unter `/data/fonts/google-cache` gespeichert und anschließend auch offline verwendet. Montserrat und Arimo sind mitgeliefert. Nicht verfügbare Fonts und Downloadfehler bleiben als Warnungen sichtbar; Fontconfig verwendet verfügbare Ersatzfonts. Konfiguration und Grenzen beschreibt die [Betriebsanleitung](./docs/Betrieb-Web.md#fehlende-schriftarten-automatisch-laden).
 
-Fehlende Originalfonts werden vor jedem Export automatisch aus dem offiziellen Google-Fonts-Repository nachgeladen, soweit dort verfügbar. Alle Schriftschnitte und Lizenztexte werden persistent unter `/data/fonts/google-cache` gespeichert und anschließend auch offline verwendet. Nicht verfügbare Fonts und Downloadfehler bleiben als Warnungen sichtbar; vorhandene Ersatzfonts bleiben nutzbar. Konfiguration und Grenzen sind in der [Betriebsanleitung](./docs/Betrieb-Web.md#fehlende-schriftarten-automatisch-laden) beschrieben.
-
-Neue Exportdiagnosen im ZIP dokumentieren zusätzlich die Laufzeitumgebung und SHA-256-Prüfsummen der bereitgestellten Fontdateien, ohne interne Serverpfade auszugeben. Dadurch lassen sich unterschiedliche Fontstände bei der Präsentationsabnahme nachvollziehen.
+Exportdiagnosen im ZIP enthalten Engineversion, Laufzeitumgebung, gemessenen Speicherverbrauch einschließlich nativer Unterprozesse und SHA-256-Prüfsummen der bereitgestellten Fontdateien. Bestehende Exporte bleiben lesbar; das historische Manifestfeld `Licensed` ist bei neuen Exporten immer `true` (keine Evaluierungsbeschränkung).
 
 Für die wiederholbare Linux-Probe gibt es ein separates [Dockerfile](./Dockerfile.render-probe):
 
 ```shell
 docker build -f Dockerfile.render-probe -t konverter-render-probe .
 docker volume create konverter-render-probe
-docker run --rm -v konverter-render-probe:/out konverter-render-probe
+docker run --rm --memory 4g --cpus 2 --pids-limit 128 -v konverter-render-probe:/out konverter-render-probe
 ```
 
-Die Google-Fonts Montserrat und Arimo werden mit dem Worker veröffentlicht und standardmäßig geladen. Ein eigenes Fontverzeichnis kann schreibgeschützt nach `/fonts` gemountet und für die Probe über `KONVERTER_FONT_DIRECTORY=/fonts` angegeben werden; der exakte KG-Font kann damit ebenfalls ergänzt werden. Eine vorhandene passende Aspose-Lizenz lässt sich schreibgeschützt einbinden und über `KONVERTER_ASPOSE_LICENSE=/license/Aspose.Slides.lic` laden. Am 27. November 2026 wurde die Probe unter Ubuntu 24.04.5 im Docker-Container erneut mit den gebündelten Fonts ausgeführt: beide Ziele erzeugten je 17 Folien und PNG-Vorschauen. Arial und Montserrat benötigten laut Aspose keine Fallback-Ersetzung; KG Broken Vessels Sketch wurde planmäßig durch Montserrat ersetzt. Die Probe lief unlizenziert; das M01-Abnahmegate bleibt offen.
+Pro Lauf entsteht ein eigenes Verzeichnis mit zwei Präsentationen, PNG-Vorschauen und einem JSON-Bericht. Ein eigenes Fontverzeichnis kann schreibgeschützt nach `/fonts` gemountet und für die Probe über `KONVERTER_FONT_DIRECTORY=/fonts` angegeben werden. Der exakte KG-Font kann damit ebenfalls ergänzt werden.
 
-Uploads sind auf 32 MiB begrenzt. Vorlagen und PPTX werden auf Paketstruktur, Makros und externe Beziehungen geprüft; Bilder auf Signatur, Header und Größenbegrenzung. Das ersetzt keine vollständige Bilddecodierung. Legacy-PPT wird beim Upload zunächst auf den OLE-Dateirahmen geprüft und erst durch den Renderer vollständig geöffnet. Hochgeladene Dateien liegen gemeinsam mit der Datenbank und den Schlüsseln im Datenverzeichnis und gehören ins Backup. Neue Dateiversionen ändern bestehende Pläne nicht; eine Löschfunktion gibt es bisher nicht.
+Uploads sind auf 32 MiB begrenzt. Vorlagen und PPTX werden auf Paketstruktur, Makros und externe Beziehungen geprüft; Bilder auf Signatur, Header und Größenbegrenzung. Legacy-PPT wird beim Upload auf den OLE-Dateirahmen geprüft, anschließend mit deaktivierten Makros und ohne Aktualisierung verknüpfter Inhalte in PPTX konvertiert und erneut validiert. Der Worker ist keine Dokument-Sandbox. Hochgeladene Dateien gehören ins Datenbackup; neue Dateiversionen ändern bestehende Pläne nicht.
 
-## Automatisches Rendering lokal aktivieren
+## Automatisches Rendering in Docker aktivieren
 
-Zuerst den Worker bauen. Beispiel für einen ausdrücklich aktivierten Evaluierungsbetrieb unter PowerShell:
+Nach dem Update das Image neu bauen; bestehende App-Daten vorher wie in der [Betriebsanleitung](./docs/Betrieb-Web.md) sichern. Administrator- und gegebenenfalls Dropbox-Konfiguration weiterverwenden.
 
 ```powershell
-./tools/Invoke-Dotnet.ps1 build src/Konverter.RenderWorker -c Release
-$env:Rendering__Enabled = 'true'
-$env:Rendering__AllowEvaluation = 'true'
-$env:Rendering__WorkerPath = Join-Path (Get-Location) 'src/Konverter.RenderWorker/bin/Release/net10.0/Konverter.RenderWorker.dll'
-$env:Rendering__DotnetPath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Konverter/dotnet/dotnet.exe'
-./tools/Invoke-Dotnet.ps1 run --project src/Konverter.Web -c Release --no-launch-profile --urls http://127.0.0.1:5080
+$env:KONVERTER_RENDERING_ENABLED = 'true'
+docker compose up --build -d
+# Mit Dropbox stattdessen:
+# docker compose -f compose.yaml -f compose.dropbox.yaml up --build -d
 ```
 
-Bei einer normalen SDK-Installation `Rendering__DotnetPath` auf den installierten dotnet-Host setzen oder für die PATH-Auflösung weglassen. `Rendering__LicensePath` und `Rendering__FontDirectory` zeigen auf eine vorhandene Lizenzdatei bzw. ein Schriftverzeichnis; im Container diese schreibgeschützt einbinden. Die Renderingkonfiguration ist getrennt von den Umgebungsvariablen der eigenständigen Probe.
+`KONVERTER_RENDERING_ALLOW_EVALUATION`, `Rendering__AllowEvaluation`, `Rendering__LicensePath` und `KONVERTER_ASPOSE_LICENSE` entfallen. Alte Werte werden ignoriert und können aus eigener Konfiguration entfernt werden. Eigene Fonts lassen sich weiterhin schreibgeschützt einbinden und über `Rendering__FontDirectory` konfigurieren.
 
-Ein Dispatcher verarbeitet jeweils einen Auftrag; jedes Ausgabeziel läuft nacheinander in einem frischen Workerprozess, damit native Caches zwischen Stream und Beamer freigegeben werden. Vor dem Start werden referenzierte Versionen kopiert und Länge/SHA-256 geprüft. Standardgrenzen: insgesamt 180 Sekunden einschließlich Bereitstellung und 3072 MiB je Worker (`Rendering__TimeoutSeconds` / `Rendering__MaxMemoryMiB`). Die Speichergrenze wird periodisch geprüft. Compose begrenzt den gesamten Container zusätzlich auf 4 GiB, zwei CPUs und 128 Prozesse. Diese Werte sind auf dem Zielserver zu prüfen. Ein importierter Plan mit je 31 Folien wurde innerhalb dieser Grenzen erfolgreich gerendert; die Container-Speicherspitze betrug rund 2,8 GiB. Der bisherige Standard von 1536 MiB reichte für diesen Plan nicht. Abbruch und Reservierung werden alle fünf Sekunden geprüft. Exportdiagnosen enthalten den gemessenen Worker-Spitzenarbeitssatz.
+Ein Dispatcher verarbeitet jeweils einen Auftrag; Stream und Beamer laufen nacheinander in frischen Workerprozessen. Referenzierte Versionen werden vorab kopiert und anhand von Länge/SHA-256 geprüft. Standardgrenzen: insgesamt 180 Sekunden und 3072 MiB je Worker samt Unterprozessen (`Rendering__TimeoutSeconds` / `Rendering__MaxMemoryMiB`). Die Linux-Speicherprüfung summiert RSS-Werte, kann gemeinsam genutzte Seiten mehrfach zählen und ist eine periodische Prüfung. Compose begrenzt den ganzen Container zusätzlich auf 4 GiB, zwei CPUs und 128 Prozesse. Abbruch und Reservierung werden alle fünf Sekunden geprüft.
 
-Ergebnisse werden nur bei erfolgreichem Auftragsstatus ausgeliefert; die Statusseite aktualisiert sich automatisch und bietet beide Präsentationen auch als ZIP an. Einzelne Arbeitskopien werden nach Auftragsende entfernt. `Storage__ExportRetentionDays` aktiviert optional die stündliche Bereinigung abgelaufener Exportdateien; Standard `0` behält Ergebnisse. Quellmedien, Pläne und Auftragsprotokolle werden dabei erhalten. Der Healthcheck prüft Datenbank und Schreibzugriff. Neue Uploads und Renderstarts benötigen mindestens 512 MiB Reserve. Der RenderWorker läuft unter demselben Betriebssystembenutzer wie die Web-App und ist keine Dokument-Sandbox. Renderingtreue und Betrieb auf dem tatsächlichen Zielserver bleiben abzunehmen.
+Ergebnisse werden nur bei erfolgreichem Auftragsstatus ausgeliefert; die Statusseite aktualisiert sich automatisch und bietet beide Präsentationen auch als ZIP an. Arbeitskopien und temporäre Konvertierungsprofile werden nach Auftragsende entfernt. `Storage__ExportRetentionDays` aktiviert optional die Bereinigung abgelaufener Exportdateien; Standard `0` behält Ergebnisse. Quellmedien, Pläne und Auftragsprotokolle bleiben erhalten. Der Healthcheck prüft Datenbank und Schreibzugriff. Neue Uploads und Renderstarts benötigen mindestens 512 MiB Reserve.
+
+Lizenzen und Quellen der neuen Komponenten sind in der [Betriebsanleitung](./docs/Betrieb-Web.md#kostenlose-renderingkomponenten) aufgeführt.

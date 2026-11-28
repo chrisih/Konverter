@@ -2,7 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Konverter.Core/Konverter.Core.csproj" />
     <Project Path="src/Konverter.Infrastructure/Konverter.Infrastructure.csproj" />
-    <Project Path="src/Konverter.Rendering.Aspose/Konverter.Rendering.Aspose.csproj" />
+    <Project Path="src/Konverter.Rendering.OpenXml/Konverter.Rendering.OpenXml.csproj" />
     <Project Path="src/Konverter.RenderWorker/Konverter.RenderWorker.csproj" />
     <Project Path="src/Konverter.Web/Konverter.Web.csproj" />
   </Folder>

@@ -2,7 +2,7 @@
 
 ## Vor dem produktiven Umstieg
 
-Die Web-App und der Worker laufen auf .NET 10; der aktuelle Build verwendet das im Repository festgelegte SDK 11. Der Desktopteil bleibt als Rückfallmöglichkeit erhalten. Ohne Aspose-Lizenz sind Wasserzeichen und Einschränkungen vorhanden. Historische Office-Referenzen, exakter KG-Font bzw. freigegebener Ersatz und die fachliche Präsentationsabnahme sind weiterhin nötig. Rendering bleibt standardmäßig ausgeschaltet.
+Die Web-App und der Worker laufen auf .NET 10; der aktuelle Build verwendet das im Repository festgelegte SDK 11. Der Desktopteil bleibt als Rückfallmöglichkeit erhalten. Seit dem 28. November 2026 ersetzt Open XML SDK mit LibreOffice und Poppler den Aspose-Adapter; es gibt keine Evaluierungsbeschränkungen oder benötigte Renderinglizenz. Historische Office-Referenzen, exakter KG-Font bzw. freigegebener Ersatz und die fachliche Präsentationsabnahme sind weiterhin nötig. Rendering bleibt standardmäßig ausgeschaltet.
 
 Ein Container benötigt in der mitgelieferten Compose-Konfiguration bis zu 4 GiB RAM, zwei CPUs und maximal 128 Prozesse. Ein Worker erhält standardmäßig 3072 MiB und insgesamt 180 Sekunden pro Auftrag. Beide Ausgabeziele laufen nacheinander in separaten Prozessen. Die Werte wurden mit dem importierten Beispielplan unter Linux geprüft; sie garantieren keine Obergrenze für jeden künftigen Plan. Zu große Aufträge scheitern kontrolliert. Der Worker ist keine Sicherheits-Sandbox.
 
@@ -20,13 +20,13 @@ Ablaufvorlagen bestimmen die Reihenfolge und Inhalte; die bestehenden PowerPoint
 2. `docker compose up --build -d` ausführen. Der erste Administrator wird nur angelegt, solange noch kein Konto existiert. Spätere Passwortänderungen erfolgen nicht über Bootstrap.
 3. `docker compose ps` und `http://127.0.0.1:8080/health` prüfen. Der Docker-Healthcheck verlangt erreichbare Datenbank und beschreibbares Datenverzeichnis.
 4. Anmeldung, Konten, Plan, Medienupload und Export testen. Öffentliche Erreichbarkeit über einen TLS-Reverseproxy mit WebSocket-Unterstützung einrichten. `AllowedHosts` auf die tatsächlichen Hostnamen setzen.
-5. Rendering mit `KONVERTER_RENDERING_ENABLED=true` einschalten. Für Evaluierung zusätzlich `KONVERTER_RENDERING_ALLOW_EVALUATION=true`; sonst vorhandene Lizenz schreibgeschützt einbinden und `Rendering__LicensePath` setzen. Eigene Fonts über `Rendering__FontDirectory` einbinden.
+5. Rendering mit `KONVERTER_RENDERING_ENABLED=true` einschalten. Eine Lizenzdatei ist nicht erforderlich. Frühere Evaluierungs-/Lizenzvariablen werden ignoriert und können entfernt werden. Eigene Fonts über `Rendering__FontDirectory` einbinden.
 
-SQLite, Schlüssel, lokale Medien und Exporte liegen gemeinsam unter `/data`. Ein Datenverzeichnis darf nur von einer App-Instanz verwendet werden. Die Konfiguration enthält keine produktiven Zugangsdaten. Administrator-Passwort, Dropbox-App-Secret und Lizenzdatei als separate schreibgeschützte Dateien einbinden. Schlüssel und Backups vor unberechtigtem Zugriff schützen.
+SQLite, Schlüssel, lokale Medien und Exporte liegen gemeinsam unter `/data`. Ein Datenverzeichnis darf nur von einer App-Instanz verwendet werden. Die Konfiguration enthält keine produktiven Zugangsdaten. Administrator-Passwort und Dropbox-App-Secret als separate schreibgeschützte Dateien einbinden. Schlüssel und Backups vor unberechtigtem Zugriff schützen.
 
 ## Fehlende Schriftarten automatisch laden
 
-Vor jedem Export prüft der Worker fehlende Originalfonts in den Vorlagen und allen importierten PowerPoint-Dateien. Er versucht automatisch, die exakte Familie aus dem offiziellen [Google-Fonts-Repository](https://github.com/google/fonts) zu laden. Alle dort für die Familie angegebenen TTF-Dateien, Metadaten und Lizenztexte werden gemeinsam gespeichert. Eigene und eingebettete Schriften sowie vorhandene Systemfonts haben weiter Vorrang; das eigene Fontverzeichnis ergänzt die mitgelieferten Fonts.
+Vor jedem Export prüft der Worker fehlende Originalfonts in den Vorlagen und allen importierten PowerPoint-Dateien. Er versucht automatisch, die exakte Familie aus dem offiziellen [Google-Fonts-Repository](https://github.com/google/fonts) zu laden. Alle dort für die Familie angegebenen TTF-Dateien, Metadaten und Lizenztexte werden gemeinsam gespeichert. Fontconfig prüft die lokal verfügbaren Familien einschließlich eigener Fonts, gebündelter Fonts und verifiziertem Cache. Das eigene Fontverzeichnis ergänzt die mitgelieferten Fonts. Eingebettete Dokumentfonts verarbeitet LibreOffice; die Fontconfig-Diagnose erfasst diese nicht und kann deshalb zusätzlich eine Ersetzungswarnung ausgeben.
 
 Der persistente Cache liegt standardmäßig unter `/data/fonts/google-cache` und ist damit im gemeinsamen Datenbackup enthalten. `Rendering__GoogleFontCacheDirectory` kann ihn verlegen; bei direkten Worker-/Probeläufen heißt die Variable `KONVERTER_GOOGLE_FONT_CACHE`. Erfolgreiche Downloads werden mit SHA-256 geprüft und erst nach vollständigem Download freigegeben. Bereits gespeicherte Familien benötigen keine Internetverbindung und werden nicht automatisch aktualisiert. Für einen bewussten Fontwechsel den betroffenen Cacheeintrag bei gestoppter App entfernen, anschließend erneut exportieren und die Ausgabe prüfen.
 
@@ -119,3 +119,15 @@ docker build -t konverter-web .
 ```
 
 Das Testimage enthält SDK 11 und die .NET-10-/ASP.NET-Core-10-Laufzeit. Der GitHub-Workflow baut ausschließlich die Web-Solution und das Webimage unter Linux; ein echter GitHub-Lauf setzt einen Push voraus. Rendervergleiche mit historischen Office-Ausgaben und die fachliche Freigabe lassen sich durch diese Tests nicht ersetzen.
+
+## Kostenlose Renderingkomponenten
+
+- [Open XML SDK](https://github.com/dotnet/Open-XML-SDK): MIT, Paket `DocumentFormat.OpenXml` 3.5.1. Erstellt PPTX aus den originalen POTX-Layouts mit bearbeitbaren Texten und eingebetteten Bildern.
+- [LibreOffice](https://www.libreoffice.org/licenses/): MPL 2.0 und mitgelieferte Fremdkomponentenlizenzen. Das Docker-Image installiert die Ubuntu-Pakete `libreoffice-impress` und `python3-uno`. Pro Konvertierung wird eine private lokale UNO-Pipe mit eigenem temporärem Profil verwendet. Makros sind über `MacroExecMode.NEVER_EXECUTE` deaktiviert, verknüpfte Inhalte werden mit `UpdateDocMode.NO_UPDATE` nicht aktualisiert. Dialoge werden abgebrochen.
+- [Poppler](https://poppler.freedesktop.org/): GPL, separates Kommandozeilenprogramm `pdftoppm` aus `poppler-utils`. Wandelt die PDF-Ausgabe in PNG um. Die Programme werden als unveränderte Distributionspakete installiert. Lizenz-/Copyrighttexte liegen im Image unter `/usr/share/doc`; bei Weitergabe eines Images sind die jeweiligen Lizenz- und Quellcodepflichten zu beachten.
+
+Alle Komponenten laufen im selben Linux-Container, als nicht privilegierter App-Benutzer. Nur die Fontbeschaffung benötigt optional Internet. Für Konvertierung werden keine Cloud-Dienste verwendet. Der neue Export benötigt keine Datenbankmigration. Alte Ergebnisse bleiben unverändert; neue Aufträge verwenden automatisch die neue Engine. Das Manifestfeld `Licensed=true` bezeichnet aus Kompatibilitätsgründen den uneingeschränkten Betrieb, keine kommerzielle Lizenz.
+
+Ausgabegrößen entsprechen bisherigem Rendering: Stream 1920×1080, Beamer 1440×1080 für die Originalvorlagen. Importierte Folien werden weiterhin auf die Zielfläche gerendert und in den Bildplatzhalter gestreckt. Grenzen: höchstens 1000 Folien und 32 Millionen Pixel je Folienfläche. Für neue Layouts und lange Texte Umbruch, AutoFit, Bilder und Effekte gegen PowerPoint kontrollieren. Die native Konvertierung wird ausschließlich unter Linux unterstützt; für Windows-Entwicklung Docker verwenden.
+
+Das Image legt die Basis über den Docker-Digest fest; LibreOffice/Poppler kommen aus den Ubuntu-Paketquellen zum Buildzeitpunkt. Für einen exakt wiederholbaren Rollout den fertigen Image-Digest aufbewahren. Engineversion und Fontdateihashes sind im Exportbericht enthalten.

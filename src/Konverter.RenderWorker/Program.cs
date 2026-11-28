@@ -1,12 +1,10 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Aspose.Slides;
-using Aspose.Slides.Export;
 using Konverter.Core.Catalog;
 using Konverter.Core.Planning;
 using Konverter.Core.Rendering;
 using Konverter.Infrastructure.Documents;
-using Konverter.Rendering.Aspose;
+using Konverter.Rendering.OpenXml;
 
 if (args.Length == 3 && args[0] == "render")
     return await RenderCommand.RunAsync(args[1], args[2]);
@@ -21,27 +19,25 @@ try
     var root = Path.GetFullPath(args[1]);
     var output = Path.Combine(Path.GetFullPath(args[2]), DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6]);
     Directory.CreateDirectory(output);
-    var licensePath = Environment.GetEnvironmentVariable("KONVERTER_ASPOSE_LICENSE");
-    if (!string.IsNullOrEmpty(licensePath)) new License().SetLicense(licensePath);
-    RenderFontLoader.LoadConfiguredFonts();
+    using var fonts = new FontconfigSession();
+    using var legacy = new LegacyPresentationSession();
     var sourcePath = Path.Combine(output, "source.pptx");
     var legacyPath = Path.Combine(output, "source.ppt");
     var imagePath = Path.Combine(output, "source.png");
-    using (var source = new Presentation())
-    {
-        var shape = source.Slides[0].Shapes.AddAutoShape(ShapeType.Rectangle, 50, 50, 400, 150);
-        shape.AddTextFrame("Importierte Präsentation – äöü");
-        source.Slides.AddClone(source.Slides[0]);
-        source.Save(sourcePath, SaveFormat.Pptx);
-        source.Save(legacyPath, SaveFormat.Ppt);
-        using var image = source.Slides[0].GetImage();
-        image.Save(imagePath, ImageFormat.Png);
-    }
+    var fixture = Path.Combine(root, "Konverter", "Stream_Master.potx");
+    var sourceSlide = new SlideDescription(Guid.NewGuid(), SlideKind.Titelfolie,
+        "Importierte Präsentation – äöü", "Referenztext", "Importprüfung", "Konverter", "Testinhalt");
+    OpenXmlPresentationBuilder.Build(new(fixture, PresentationTarget.Stream, [sourceSlide, sourceSlide],
+        new Dictionary<Guid, RenderAsset>()), sourcePath, _ => throw new InvalidOperationException());
+    _ = await RenderFontLoader.PrepareAsync([sourcePath], fonts);
+    LibreOfficePresentationRenderer.Convert(sourcePath, legacyPath, "ppt");
+    var sourcePreviews = LibreOfficePresentationRenderer.Rasterize(sourcePath, Path.Combine(output, "source-preview"), 1920, 1080);
+    File.Copy(sourcePreviews[0], imagePath);
     var pptxId = Guid.NewGuid(); var pptId = Guid.NewGuid(); var imageId = Guid.NewGuid();
     var sources = new Dictionary<Guid, RenderAsset>
     {
         [pptxId] = new(sourcePath, RenderAssetKind.Presentation),
-        [pptId] = new(legacyPath, RenderAssetKind.Presentation),
+        [pptId] = new(legacy.Normalize(legacyPath), RenderAssetKind.Presentation),
         [imageId] = new(imagePath, RenderAssetKind.Image)
     };
     var plan = new Plan
@@ -60,7 +56,7 @@ try
     };
     var compiler = new PlanCompiler(new EvtSongCatalog());
     var inspector = new OpenXmlTemplateInspector();
-    var renderer = new AsposePresentationRenderer();
+    var renderer = new LibreOfficePresentationRenderer();
     var results = new List<RenderResult>();
     var requiredFonts = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach (var target in Enum.GetValues<PresentationTarget>())
@@ -71,7 +67,7 @@ try
         var compiled = compiler.Compile(plan, manifest.ToProfile(target));
         if (!compiled.IsValid) throw new InvalidDataException(string.Join("; ", compiled.Issues.Select(i => i.Message)));
         var fontWarnings = await RenderFontLoader.PrepareAsync(new[] { template }.Concat(sources.Values
-            .Where(a => a.Kind == RenderAssetKind.Presentation).Select(a => a.Path)));
+            .Where(a => a.Kind == RenderAssetKind.Presentation).Select(a => a.Path)), fonts);
         var result = renderer.Render(new(template, target, compiled.Slides, sources), Path.Combine(output, target.ToString()));
         result = result with { Warnings = fontWarnings.Warnings.Concat(result.Warnings).Distinct().ToArray(),
             Environment = fontWarnings.Environment };
@@ -87,8 +83,7 @@ try
     var remaining = new List<string>
     {
         "Real Office reference comparison",
-        "Font approval",
-        "Commercial license decision"
+        "Font approval"
     };
     if (!linuxContainerRun) remaining.Add("Target Linux/Docker run");
     var report = new

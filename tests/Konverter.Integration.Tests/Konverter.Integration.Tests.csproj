@@ -5,6 +5,7 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <ProjectReference Include="../../src/Konverter.Web/Konverter.Web.csproj" />
+    <ProjectReference Include="../../src/Konverter.Rendering.OpenXml/Konverter.Rendering.OpenXml.csproj" />
     <ProjectReference Include="../Konverter.TestWorker/Konverter.TestWorker.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>

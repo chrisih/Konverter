@@ -17,3 +17,5 @@ jobs:
             11.0.x
       - run: dotnet test Konverter.Web.slnx -c Release
       - run: docker build -t konverter-ci .
+      - name: Render both original templates with the free engine
+        run: docker run --rm --memory 4g --cpus 2 --pids-limit 128 --entrypoint dotnet -v "$PWD/Konverter:/fixtures/Konverter:ro" konverter-ci /app/worker/Konverter.RenderWorker.dll probe /fixtures /tmp/render-probe

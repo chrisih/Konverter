@@ -1,12 +1,12 @@
 # Migration von Konverter zu einer Web App mit .NET 10
 
-Stand: 27. November 2026. Ziel: Gottesdienstabläufe im Browser planen und daraus Stream- und Beamer-Präsentationen erzeugen. Die gesamte Anwendung einschließlich Dokumentverarbeitung und Datenbank soll in **einem selbst gehosteten Linux-Docker-Container** laufen.
+Stand: 28. November 2026. Ziel: Gottesdienstabläufe im Browser planen und daraus Stream- und Beamer-Präsentationen erzeugen. Die gesamte Anwendung einschließlich Dokumentverarbeitung und Datenbank soll in **einem selbst gehosteten Linux-Docker-Container** laufen.
 
 Die Umsetzung hat auf Branch `feature/web-migration-net10` begonnen. Den aktuellen Paketstatus und die tatsächlich ausgeführten Prüfungen dokumentiert das [Umsetzungsprotokoll](./Umsetzungsprotokoll-Web.md).
 
-**Ergebnis der Machbarkeitsprüfung: technisch machbar.** Empfohlen werden Blazor Web App mit Interactive Server, MudBlazor für die Oberfläche, EF Core mit SQLite und ein austauschbarer PowerPoint-Adapter. Für die vollständige bisherige Formatabdeckung einschließlich `.ppt` ist die kommerzielle CrossPlatform-Ausgabe von Aspose.Slides der am besten passende geprüfte Kandidat. Eine kostenlose Variante mit Open XML beziehungsweise ShapeCrawler und LibreOffice ist möglich, benötigt aber mehr Integration und eine gesonderte Prüfung der Darstellung.
+**Ergebnis der Machbarkeitsprüfung: technisch machbar.** Empfohlen werden Blazor Web App mit Interactive Server, MudBlazor für die Oberfläche, EF Core mit SQLite und ein austauschbarer PowerPoint-Adapter. Auf ausdrücklichen Nutzerwunsch wurde Aspose durch Open XML SDK 3.5.1, LibreOffice Impress und Poppler ersetzt. PPTX/POTX werden mit dem SDK verarbeitet; LibreOffice konvertiert PPT und rendert PDF, Poppler erstellt PNG. Die nachfolgenden Kandidatenvergleiche dokumentieren die ursprüngliche Recherche und begründen keine aktuelle Aspose-Abhängigkeit.
 
-**Prüfstatus:** Quellcode, beide POTX-Vorlagen, die XML-Struktur der beiden XLSM-Beispiele und aktuelle Primärquellen wurden geprüft. Es wurde noch keine neue Rendering-Engine mit diesen Dateien ausgeführt. Docker ist in der untersuchten lokalen Umgebung nicht im PATH verfügbar. Darstellungstreue, reale Exportdauer und Ressourcenbedarf sind deshalb offene Messpunkte des ersten Prototyps, keine bereits nachgewiesenen Eigenschaften.
+**Prüfstatus:** Der kostenlose Adapter wurde mit beiden Originalvorlagen unter Linux/Docker ausgeführt: jeweils 17 Folien und PNG-Vorschauen einschließlich PPT/PPTX-Import. Historische Office-Ausgaben und die fachliche Darstellungsabnahme bleiben offen. Aktuelle Testergebnisse stehen im Umsetzungsprotokoll.
 
 ## 1 Rahmen und Entscheidungen
 
@@ -17,8 +17,8 @@ Die Umsetzung hat auf Branch `feature/web-migration-net10` begonnen. Den aktuell
 | Benutzeroberfläche | Blazor Web App, Interactive Server; deutsche Beschriftungen |
 | Planung | Fachlicher Ablaufeditor mit geordneten Einträgen; Datenbank ist führend, Excel nur Übergangsimport |
 | UI-Komponenten | MudBlazor; kein vollständiges Spreadsheet für die erste Version |
-| PowerPoint | Aspose.Slides CrossPlatform als bevorzugter Prüfkandidat; Auswahl erst nach M01 und Kostenentscheidung verbindlich |
-| Lizenzbudget | Noch offen; dieser Plan enthält beide Wege und autorisiert keinen Kauf |
+| PowerPoint | Open XML SDK + LibreOffice Impress + Poppler; kostenloser Adapter implementiert und im Linux-Container erprobt |
+| Lizenzbudget | Keine kommerzielle Renderingkomponente; Open-Source-Lizenzpflichten beachten |
 | Speicherung | SQLite und dateibasierte Assets auf lokalem persistentem Volume; eine App-Instanz |
 | Konvertierung | Persistierte Aufträge, zunächst ein gleichzeitiger Renderprozess; vom Browser-Verbindungszustand unabhängig |
 | Nutzerkreis | Annahme: eine Gemeinde mit gemeinsamem Planbestand und wenigen gleichzeitigen Bearbeitern |
@@ -178,12 +178,12 @@ Für Blazor-Datenzugriffe `IDbContextFactory` beziehungsweise kurze Operationssc
 ### Containervertrag
 
 - Multi-Stage-Build mit offiziellen .NET-10-SDK- und ASP.NET-Runtime-Images. Für den bevorzugten Renderer ein vollständiges Ubuntu-/glibc-basiertes Image, anfänglich kein Alpine oder Chiseled. Exakte getestete Image-Digests und Paketversionen beim Prototyp festhalten.
-- Aspose-Paket: `Aspose.Slides.NET6.CrossPlatform`, trotz des Namens laut Hersteller mit .NET 10 nutzbar. Linux benötigt Fontconfig und passende Schriften. Bei ARM64 gilt laut Hersteller mindestens glibc 2.39; x64 mindestens 2.23. Die konkrete Image-/Architektur-Kombination muss M01 ausführen. [Systemanforderungen](https://docs.aspose.com/slides/net/system-requirements/), [Docker-Beispiel](https://docs.aspose.com/slides/net/examples/application-integration/docker/)
+- Historischer Aspose-Kandidat (durch kostenlosen Adapter ersetzt): `Aspose.Slides.NET6.CrossPlatform`, trotz des Namens laut Hersteller mit .NET 10 nutzbar. Linux benötigt Fontconfig und passende Schriften. Bei ARM64 gilt laut Hersteller mindestens glibc 2.39; x64 mindestens 2.23. Die konkrete Image-/Architektur-Kombination muss M01 ausführen. [Systemanforderungen](https://docs.aspose.com/slides/net/system-requirements/), [Docker-Beispiel](https://docs.aspose.com/slides/net/examples/application-integration/docker/)
 - Nicht privilegierter Benutzer, HTTP auf Port 8080 hinter vorhandenem HTTPS-Reverse-Proxy. WebSocket-Weiterleitung für Blazor und korrekt eingeschränkte Forwarded Headers konfigurieren.
 - Ein persistentes Volume `/data`: SQLite, Assets, Vorlagenversionen, Exporte und ASP.NET-Data-Protection-Schlüssel. Nur diese Daten und das Arbeitsverzeichnis sind beschreibbar. SQLite nicht auf einer ungeprüften SMB-/NFS-Freigabe betreiben.
 - Temporäre Jobs unter `/tmp/konverter/<job-id>` oder einem begrenzten Arbeitsverzeichnis. Abbruch und Neustart räumen verwaiste Arbeitsdaten auf, niemals aktive Ergebnisse.
 - Fonts Arial, Montserrat und KG Broken Vessels Sketch bewusst bereitstellen oder Ersatzschriften freigeben. Fontdateien und deren Nutzungsrechte gehören zur Auslieferungsentscheidung; keine stillschweigende Übernahme aus einer Windows-Installation. Fehlende Fonts als Warnung oder Exportfehler sichtbar machen.
-- Lizenzdatei und OAuth-Secrets zur Laufzeit einbinden. Für Aspose eine dateibasierte Lizenz vorsehen; deren Prüfung ist laut Hersteller lokal möglich. Eine verbrauchsabhängige Metered-Lizenz ist ein anderer Betriebsmodus. Ohne Lizenz entstehen Wasserzeichen und Einschränkungen beim Textlesen; für echte Paritätsprüfungen eine geeignete Testlizenz verwenden. [Aspose-Lizenzierung](https://docs.aspose.com/slides/net/licensing/)
+- Aktuell nur OAuth-Secrets zur Laufzeit einbinden; Rendering benötigt keine Lizenzdatei. Historische Alternative: Für Aspose eine dateibasierte Lizenz vorsehen; deren Prüfung ist laut Hersteller lokal möglich. Eine verbrauchsabhängige Metered-Lizenz ist ein anderer Betriebsmodus. Ohne Lizenz entstehen Wasserzeichen und Einschränkungen beim Textlesen; für echte Paritätsprüfungen eine geeignete Testlizenz verwenden. [Aspose-Lizenzierung](https://docs.aspose.com/slides/net/licensing/)
 - Keine externen Konvertierungsdienste. Dropbox benötigt bei Synchronisation Internet; mit bereits gespeicherten Assets muss der Export ohne Dropbox erreichbar zu haben funktionieren. UI-Dateien lokal ausliefern.
 - Zunächst ein Renderauftrag gleichzeitig; Uploadgröße, entpackte Archivgröße, Bildpixel, Folienzahl, Laufzeit und Arbeitsvolumen begrenzen. Grenzwerte in M01 messen und konfigurierbar machen.
 - Liveness und Readiness getrennt: Prozess läuft versus Datenbank/Storage/Renderer einsatzfähig. Eine laufende Konvertierung macht die Web-App nicht unready.
@@ -304,7 +304,7 @@ Auftrag: Vorschau pro Ziel, Jobstatus, Fehler mit Verweis zum Ablaufpunkt, Einze
 
 **Abhängigkeiten:** M09, M10, M11, M12. **Ergebnis:** Dockerfile, Compose-Beispiel mit einem App-Service und Betriebsanleitung.
 
-Auftrag: Alle Containeranforderungen aus Abschnitt 5 umsetzen. Fonts und Lizenzinitialisierung prüfen, Healthchecks, Cleanup, Quotas und Logs ergänzen. CI baut ausschließlich die Web-Solution und führt Linux-Integrationstests aus. Restore, Upgrade und Rollback mit realem Volume erproben. Exakten Paketstand und Engine-/Fontversionen in den Exportdiagnosen festhalten.
+Auftrag: Alle Containeranforderungen aus Abschnitt 5 umsetzen. Fonts und native Konvertierungsprogramme prüfen, Healthchecks, Cleanup, Quotas und Logs ergänzen. CI baut ausschließlich die Web-Solution und führt Linux-Integrationstests aus. Restore, Upgrade und Rollback mit realem Volume erproben. Exakten Paketstand und Engine-/Fontversionen in den Exportdiagnosen festhalten.
 
 **Abnahme:** Frisches Volume, Erststart, Kontoeinrichtung, Planerstellung, Medienupload, Export, Neustart und Restore funktionieren. Ein Offline-Test mit lokalen Assets benötigt keine externe Konvertierungs-API. Unter gemessenen Ressourcenlimits bleiben Editor und Statusseite während des Renderns bedienbar. Größere/defekte Dateien führen zu kontrollierten Fehlern.
 
@@ -347,4 +347,4 @@ Den folgenden Auftrag zusammen mit genau einer Paketnummer verwenden:
 
 Nach jedem Paket einen kurzen Eintrag in einem Umsetzungsprotokoll ergänzen: Paketnummer, geänderte Bereiche, ausgeführte Prüfungen, Ergebnisse, Entscheidungen und offene Hindernisse. Offene fachliche Entscheidungen als solche markieren. Bei einer abweichenden Engine nur Adapter und enginespezifische Betriebsvorgaben ändern; Datenmodell, Editor und Folienregeln bleiben stabil.
 
-Empfohlene Reihenfolge: **M00 → M01**, daneben M02 vorbereiten; danach M03 → M04 und M05 → M06 → M07; anschließend M08 → M09 → M10 → M11 → M12 → M13 → M14. Die Entscheidung über Lizenzbudget und die Bestätigung der Serverarchitektur werden vor dem endgültigen Abschluss von M01 benötigt. Bis dahin sind Bestandsaufnahme, Fachmodell und Webgrundgerüst unabhängig davon umsetzbar.
+Empfohlene Reihenfolge: **M00 → M01**, daneben M02 vorbereiten; danach M03 → M04 und M05 → M06 → M07; anschließend M08 → M09 → M10 → M11 → M12 → M13 → M14. Die Bestätigung der Serverarchitektur und die fachliche Darstellungsabnahme werden vor dem endgültigen Abschluss von M01 benötigt; die Entscheidung für kostenlose Komponenten ist getroffen. Bis dahin sind Bestandsaufnahme, Fachmodell und Webgrundgerüst unabhängig davon umsetzbar.

@@ -8,6 +8,18 @@ public static class WorkerMarker
         Directory.CreateDirectory(args[2]);
         await File.WriteAllTextAsync(Path.Combine(args[2], "pid.txt"), Environment.ProcessId.ToString());
         if (mode == "hang") await Task.Delay(Timeout.InfiniteTimeSpan);
+        if (mode == "child-memory")
+        {
+            var childInput = Path.Combine(args[2], "child-input.txt");
+            await File.WriteAllTextAsync(childInput, "memory");
+            var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+            start.ArgumentList.Add(typeof(WorkerMarker).Assembly.Location);
+            start.ArgumentList.Add("render");
+            start.ArgumentList.Add(childInput);
+            start.ArgumentList.Add(Path.Combine(args[2], "child"));
+            using var child = System.Diagnostics.Process.Start(start)!;
+            await Task.Delay(Timeout.InfiniteTimeSpan);
+        }
         if (mode == "memory")
         {
             var bytes = new byte[128 * 1024 * 1024];

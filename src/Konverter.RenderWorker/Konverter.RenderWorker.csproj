@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Konverter.Rendering.Aspose/Konverter.Rendering.Aspose.csproj" />
+    <ProjectReference Include="../Konverter.Rendering.OpenXml/Konverter.Rendering.OpenXml.csproj" />
     <ProjectReference Include="../Konverter.Infrastructure/Konverter.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>

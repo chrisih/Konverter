@@ -12,8 +12,6 @@
 <p>Ein Auftrag hält den gespeicherten Ablauf, seine aufgelösten Texte und die gewählten Dateiversionen für Stream und Beamer fest.</p>
 @if (!RenderOptions.Enabled)
 { <MudAlert Severity="Severity.Info" Class="mb-4">Die automatische Verarbeitung ist deaktiviert. Vorbereitete Aufträge warten, bis sie aktiviert wird.</MudAlert> }
-@if (RenderOptions.AllowEvaluation)
-{ <MudAlert Severity="Severity.Warning" Class="mb-4">Testbetrieb: Präsentationen und Vorschaubilder können Wasserzeichen und ersetzte Schriftarten enthalten.</MudAlert> }
 <MudButton Href="@($"/plans/{PlanId}")">Zum Ablauf</MudButton>
 <MudButton OnClick="ReloadAsync" Disabled="_busy">Aktualisieren</MudButton>
 @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }

@@ -14,8 +14,6 @@ public sealed class WebRenderOptions
     public string DotnetPath { get; set; } = "dotnet";
     public int TimeoutSeconds { get; set; } = 180;
     public int MaxMemoryMiB { get; set; } = 3072;
-    public bool AllowEvaluation { get; set; }
-    public string? LicensePath { get; set; }
     public string? FontDirectory { get; set; }
     public string? GoogleFontCacheDirectory { get; set; }
 }
@@ -88,7 +86,7 @@ public sealed class RenderDispatcher(IServiceScopeFactory scopes, WebRenderOptio
                     lease.Snapshot with { Targets = [target] }, paths)), cancellation);
                 await new RenderProcessRunner().RunAsync(new(options.DotnetPath, options.WorkerPath,
                     TimeSpan.FromSeconds(options.TimeoutSeconds), (long)options.MaxMemoryMiB * 1024 * 1024,
-                    options.AllowEvaluation, options.LicensePath, options.FontDirectory, options.GoogleFontCacheDirectory), inputPath, outputPath,
+                    options.FontDirectory, options.GoogleFontCacheDirectory), inputPath, outputPath,
                     token => store.RenewAsync(lease.Job.Id, lease.Token, TimeSpan.FromMinutes(2), token), cancellation);
                 var result = JsonSerializer.Deserialize<RenderExecutionResult>(await File.ReadAllTextAsync(Path.Combine(outputPath, "result.json"), cancellation));
                 if (result?.Targets.Count != 1) throw new InvalidDataException("Ein Ausgabeziel fehlt.");
@@ -112,7 +110,7 @@ public sealed class RenderDispatcher(IServiceScopeFactory scopes, WebRenderOptio
                 RenderMemoryLimitException => "Das Rendering hat das konfigurierte Speicherlimit überschritten. Bitte den Administrator verständigen.",
                 OperationCanceledException => stoppingToken.IsCancellationRequested ? "Die Verarbeitung wurde beim Neustart unterbrochen."
                     : timeout.IsCancellationRequested ? "Das Rendering hat das Zeitlimit überschritten." : "Die Verarbeitung wurde abgebrochen.",
-                _ => "Die Präsentationen konnten nicht erzeugt werden. Bitte Medien, Vorlagen, Schriftarten, Renderinglizenz und Ressourcenlimits prüfen."
+                _ => "Die Präsentationen konnten nicht erzeugt werden. Bitte Medien, Vorlagen, Schriftarten und Ressourcenlimits prüfen."
             };
             await store.FinishAsync(lease.Job.Id, lease.Token, false, message, CancellationToken.None);
         }

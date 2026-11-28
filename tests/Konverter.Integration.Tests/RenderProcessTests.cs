@@ -67,6 +67,18 @@ public sealed class RenderProcessTests : IDisposable
     }
 
     [Fact]
+    public async Task LinuxMemoryLimitIncludesNativeChildren()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await File.WriteAllTextAsync(Input, "child-memory");
+        await Assert.ThrowsAsync<RenderMemoryLimitException>(() => new RenderProcessRunner().RunAsync(
+            Options() with { MaxMemoryBytes = 100L * 1024 * 1024 }, Input, Output,
+            _ => Task.FromResult(true), CancellationToken.None));
+        AssertWorkerExited();
+        Assert.Empty(Directory.GetDirectories(Output, ".native-*"));
+    }
+
+    [Fact]
     public async Task HostShutdownStopsTheWorker()
     {
         await File.WriteAllTextAsync(Input, "hang");
