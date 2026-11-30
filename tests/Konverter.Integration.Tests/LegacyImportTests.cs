@@ -46,7 +46,18 @@ public sealed class LegacyImportTests
         await Assert.ThrowsAsync<InvalidDataException>(() => new LegacyPlanImporter().ReadAsync(external, "external.xlsx"));
     }
 
-    private static MemoryStream Workbook(string rows, bool external = false)
+    [Fact]
+    public async Task RepeatedSharedStringsCannotAmplifyACompactWorkbookBeyondThePlanBudget()
+    {
+        var rows = new System.Text.StringBuilder();
+        for (var number = 4; number < 1404; number++)
+            rows.Append($"<row r=\"{number}\"><c r=\"B{number}\" t=\"inlineStr\"><is><t>Predigt</t></is></c><c r=\"C{number}\" t=\"s\"><v>0</v></c></row>");
+        using var input = Workbook(rows.ToString(), sharedText: new string('x', 1600));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => new LegacyPlanImporter().ReadAsync(input, "large.xlsx"));
+        Assert.Contains("Textmenge", error.Message);
+    }
+
+    private static MemoryStream Workbook(string rows, bool external = false, string? sharedText = null)
     {
         var bytes = new MemoryStream();
         using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, true))
@@ -55,6 +66,8 @@ public sealed class LegacyImportTests
             Add("xl/workbook.xml", """<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Ablauf" r:id="s1"/></sheets></workbook>""");
             Add("xl/_rels/workbook.xml.rels", $"<Relationships><Relationship Id=\"s1\" Target=\"worksheets/sheet1.xml\"{(external ? " TargetMode=\"External\"" : "")}/></Relationships>");
             Add("xl/worksheets/sheet1.xml", $"<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>{rows}</sheetData></worksheet>");
+            if (sharedText is not null)
+                Add("xl/sharedStrings.xml", $"<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><si><t>{sharedText}</t></si></sst>");
         }
         bytes.Position = 0;
         return bytes;

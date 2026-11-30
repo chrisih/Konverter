@@ -103,6 +103,8 @@ public sealed class LegacyPlanImporter
                 if (rows.Count > 2000) throw new InvalidDataException("Mehr als 2000 Ablaufzeilen werden nicht unterstützt.");
             }
             if (rows.Count == 0) throw new InvalidDataException("Keine Ablaufzeilen gefunden.");
+            try { PlanContentLimits.Validate(rows.Where(r => r.Item is not null).Select(r => r.Item!).ToArray()); }
+            catch (ArgumentException ex) { throw new InvalidDataException(ex.Message, ex); }
             return new("Ablauf", rows.OrderBy(r => r.Number).ToArray());
         }
         catch (Exception ex) when (ex is XmlException or FormatException or InvalidOperationException)

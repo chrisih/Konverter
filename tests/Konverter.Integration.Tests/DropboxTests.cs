@@ -36,8 +36,11 @@ public sealed class DropboxTests : IAsyncLifetime
         _remote.Paginate = true;
         var results = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => _library.SearchAsync("Lied Name")));
         Assert.Equal(1, _remote.Refreshes);
+        Assert.Equal(2, _remote.Listings);
         Assert.All(results, files => Assert.Equal(2, files.Count));
         Assert.All(results, files => Assert.NotEqual(files[0].Id, files[1].Id));
+        Assert.Equal(2, (await _library.SearchAsync("Lied")).Count);
+        Assert.Equal(2, _remote.Listings); // A different query reuses the local catalog.
         Assert.Equal("LIED NAME", DropboxLibrary.Normalize("Lied--Name"));
     }
 
@@ -81,6 +84,7 @@ public sealed class DropboxTests : IAsyncLifetime
         public string Revision { get; set; } = "r1";
         public int Refreshes;
         public int Downloads;
+        public int Listings;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
             if (Revoked) return new(HttpStatusCode.Unauthorized);
@@ -100,6 +104,7 @@ public sealed class DropboxTests : IAsyncLifetime
                 return response;
             }
             var continued = path.EndsWith("/continue", StringComparison.Ordinal);
+            Interlocked.Increment(ref Listings);
             if (continued) Assert.Contains("next", await request.Content!.ReadAsStringAsync(cancellation));
             var id = continued ? "id:two" : "id:one";
             return Json(JsonSerializer.Serialize(new { entries = new[] { new Dictionary<string, object> { [".tag"] = "file", ["id"] = id,

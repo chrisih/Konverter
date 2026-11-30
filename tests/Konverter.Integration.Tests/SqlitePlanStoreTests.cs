@@ -69,6 +69,19 @@ public sealed class SqlitePlanStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ImportAndSaveRejectOversizedPlanTextBeforeWriting()
+    {
+        var oversized = new PlanItem { Kind = SlideKind.Predigt, Content = new string('x', PlanContentLimits.MaxContentCharacters + 1) };
+        await Assert.ThrowsAsync<ArgumentException>(() => _store.ImportAsync("Zu groß", new(2026, 12, 24), [oversized], "importer"));
+        Assert.Empty(await _store.ListAsync());
+
+        var plan = await _store.CreateAsync("Plan", new(2026, 12, 24), "creator");
+        await Assert.ThrowsAsync<ArgumentException>(() => _store.SaveAsync(plan with { Items = [oversized] }));
+        Assert.Empty((await _store.GetAsync(plan.Id))!.Items);
+        Assert.Equal(1, (await _store.GetAsync(plan.Id))!.Revision);
+    }
+
+    [Fact]
     public async Task SaveAndReopenPreserveAllFieldsOrderAndCreator()
     {
         var plan = await _store.CreateAsync("Sonntag", new(2026, 12, 6), "creator");

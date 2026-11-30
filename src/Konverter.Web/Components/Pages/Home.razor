@@ -276,17 +276,19 @@ else
         {
             var plan = await Workspace.GetAsync(Id);
             if (plan is null || plan.ArchivedAtUtc is not null) { _plan = null; _error = "Dieser Ablauf ist nicht verfügbar oder bereits archiviert."; return; }
+            var assets = await AssetsWorkspace.ListAsync();
+            var streamTemplateId = plan.StreamTemplateVersionId ?? assets.FirstOrDefault(a => a.Kind == AssetKind.Template && a.OriginalName == "Stream_Master.potx")?.Id;
+            var beamerTemplateId = plan.BeamerTemplateVersionId ?? assets.FirstOrDefault(a => a.Kind == AssetKind.Template && a.OriginalName == "Beamer_Master.potx")?.Id;
+            var items = plan.Items.Select(ToEntry).ToArray();
+
+            // Publish the newly loaded revision and its dependent state as one unit. If any load above
+            // fails, the prior revision and its unsaved editor state remain together.
             _plan = plan; _name = plan.Name; _date = plan.ServiceDate.ToDateTime(TimeOnly.MinValue);
-            _assets = await AssetsWorkspace.ListAsync();
-            _streamTemplateId = plan.StreamTemplateVersionId ?? _assets.FirstOrDefault(a => a.Kind == AssetKind.Template && a.OriginalName == "Stream_Master.potx")?.Id;
-            _beamerTemplateId = plan.BeamerTemplateVersionId ?? _assets.FirstOrDefault(a => a.Kind == AssetKind.Template && a.OriginalName == "Beamer_Master.potx")?.Id;
+            _assets = assets;
+            _streamTemplateId = streamTemplateId;
+            _beamerTemplateId = beamerTemplateId;
             _items.Clear();
-            _items.AddRange(plan.Items.Select(i => new Entry
-            {
-                Id = i.Id, Kind = i.Kind, Title = i.Title, Content = i.Content, Subtitle = i.Subtitle,
-                Author = i.Author, Copyright = i.Copyright, Selection = i.SongSelection, PsalmNumber = i.PsalmNumber,
-                AssetVersionId = i.AssetVersionId, Automatic = i.Mode is ContentMode.Song or ContentMode.Psalm
-            }));
+            _items.AddRange(items);
             _dirty = _conflict = _navigationBlocked = _discardRequested = false; _result = null; _error = null;
             _dirty = _streamTemplateId != plan.StreamTemplateVersionId || _beamerTemplateId != plan.BeamerTemplateVersionId;
             _undo.Clear(); _redo.Clear(); _previous = Capture(); ScheduleAutosave();

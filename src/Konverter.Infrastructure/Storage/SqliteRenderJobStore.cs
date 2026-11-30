@@ -17,6 +17,8 @@ public sealed class SqliteRenderJobStore(IDbContextFactory<AppDbContext> factory
         var stored = await db.Plans.AsNoTracking().Include(p => p.Items).SingleOrDefaultAsync(p => p.Id == planId, cancellationToken);
         if (stored is null || stored.Revision != expectedRevision || stored.ArchivedAtUtc is not null) throw new PlanConflictException();
         var plan = SqlitePlanStore.ToPlan(stored);
+        try { PlanContentLimits.Validate(plan.Items); }
+        catch (ArgumentException ex) { throw new InvalidDataException(ex.Message, ex); }
         if (plan.StreamTemplateVersionId is null || plan.BeamerTemplateVersionId is null)
             throw new InvalidDataException("Bitte beide Vorlagen auswählen und den Ablauf speichern.");
         var ids = plan.Items.Where(i => i.Mode == ContentMode.Media).Select(i => i.AssetVersionId)

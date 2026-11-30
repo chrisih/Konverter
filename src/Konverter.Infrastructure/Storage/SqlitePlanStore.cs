@@ -9,7 +9,8 @@ public sealed class SqlitePlanStore(IDbContextFactory<AppDbContext> factory) : I
     public async Task<Plan> ImportAsync(string name, DateOnly date, IReadOnlyList<PlanItem> items, string createdBy, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
-        if (items.Count is 0 or > 2000 || items.Any(i => !Enum.IsDefined(i.Kind) || !Enum.IsDefined(i.Mode)))
+        PlanContentLimits.Validate(items);
+        if (items.Count == 0 || items.Any(i => !Enum.IsDefined(i.Kind) || !Enum.IsDefined(i.Mode)))
             throw new ArgumentException("Der Import enthält keine oder ungültige Ablaufpunkte.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var ids = items.Select(i => i.AssetVersionId).OfType<Guid>().Distinct().ToArray();
@@ -60,7 +61,8 @@ public sealed class SqlitePlanStore(IDbContextFactory<AppDbContext> factory) : I
     public async Task<Plan> SaveAsync(Plan plan, CancellationToken cancellationToken = default)
     {
         var name = ValidateName(plan.Name);
-        if (plan.Items.Count > 2000 || plan.Items.Select(i => i.Id).Distinct().Count() != plan.Items.Count
+        PlanContentLimits.Validate(plan.Items);
+        if (plan.Items.Select(i => i.Id).Distinct().Count() != plan.Items.Count
             || plan.Items.Any(i => i.Id == Guid.Empty || !Enum.IsDefined(i.Kind) || !Enum.IsDefined(i.Mode)))
             throw new ArgumentException("Der Ablauf enthält ungültige oder zu viele Einträge.");
 

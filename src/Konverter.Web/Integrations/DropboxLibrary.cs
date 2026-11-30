@@ -26,8 +26,13 @@ public sealed class DropboxLibrary(IDbContextFactory<AppDbContext> factory, IDat
     private readonly IDataProtector _protector = protection.CreateProtector("Konverter.Dropbox.RefreshToken.v1");
     private readonly SemaphoreSlim _tokens = new(1);
     private readonly SemaphoreSlim _downloads = new(1);
+    private readonly SemaphoreSlim _catalogRefresh = new(1);
+    private IReadOnlyList<CatalogEntry>? _catalog;
+    private DateTimeOffset _catalogLoadedAt;
     private string? _accessToken;
     private DateTimeOffset _expires;
+    private static readonly TimeSpan CatalogLifetime = TimeSpan.FromMinutes(5);
+    private sealed record CatalogEntry(DropboxFile File, string SearchName);
     public async Task<bool> IsConnectedAsync(CancellationToken cancellation = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancellation);
@@ -46,6 +51,7 @@ public sealed class DropboxLibrary(IDbContextFactory<AppDbContext> factory, IDat
             connection.ConnectedAtUtc = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(cancellation);
             _accessToken = null;
+            InvalidateCatalog();
         }
         finally { _tokens.Release(); }
     }
@@ -57,6 +63,7 @@ public sealed class DropboxLibrary(IDbContextFactory<AppDbContext> factory, IDat
             await using var db = await factory.CreateDbContextAsync(cancellation);
             await db.DropboxConnections.ExecuteDeleteAsync(cancellation);
             _accessToken = null;
+            InvalidateCatalog();
         }
         finally { _tokens.Release(); }
     }
@@ -87,9 +94,30 @@ public sealed class DropboxLibrary(IDbContextFactory<AppDbContext> factory, IDat
     public async Task<IReadOnlyList<DropboxFile>> SearchAsync(string? query, CancellationToken cancellation = default)
     {
         if (string.IsNullOrWhiteSpace(query) || query.Length > 100) return [];
-        if (Normalize(query).Length == 0) return [];
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        timeout.CancelAfter(TimeSpan.FromSeconds(60)); cancellation = timeout.Token;
+        var normalized = Normalize(query);
+        if (normalized.Length == 0) return [];
+        var catalog = await CatalogAsync(cancellation);
+        return catalog.Where(f => f.SearchName.Contains(normalized, StringComparison.Ordinal))
+            .OrderBy(f => f.File.Path, StringComparer.OrdinalIgnoreCase).Take(100).Select(f => f.File).ToArray();
+    }
+    private async Task<IReadOnlyList<CatalogEntry>> CatalogAsync(CancellationToken cancellation)
+    {
+        if (_catalog is { } current && _catalogLoadedAt + CatalogLifetime > DateTimeOffset.UtcNow) return current;
+        await _catalogRefresh.WaitAsync(cancellation);
+        try
+        {
+            if (_catalog is { } refreshed && _catalogLoadedAt + CatalogLifetime > DateTimeOffset.UtcNow) return refreshed;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            timeout.CancelAfter(TimeSpan.FromSeconds(60));
+            var files = await LoadCatalogAsync(timeout.Token);
+            _catalog = files.Select(file => new CatalogEntry(file, Normalize(Path.GetFileNameWithoutExtension(file.Name)))).ToArray();
+            _catalogLoadedAt = DateTimeOffset.UtcNow;
+            return _catalog;
+        }
+        finally { _catalogRefresh.Release(); }
+    }
+    private async Task<IReadOnlyList<DropboxFile>> LoadCatalogAsync(CancellationToken cancellation)
+    {
         var token = await AccessTokenAsync(cancellation);
         var files = new Dictionary<string, DropboxFile>();
         var scanned = 0;
@@ -114,15 +142,16 @@ public sealed class DropboxLibrary(IDbContextFactory<AppDbContext> factory, IDat
                 if (files.Count > 10000) throw new InvalidDataException("Die Dropbox-Bibliothek ist zu groß. Bitte einen engeren Stammordner konfigurieren.");
             }
             if (!json.RootElement.GetProperty("has_more").GetBoolean())
-            {
-                var normalized = Normalize(query);
-                return files.Values.Where(f => Normalize(Path.GetFileNameWithoutExtension(f.Name)).Contains(normalized, StringComparison.Ordinal))
-                    .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
-            }
+                return files.Values.ToArray();
             cursor = json.RootElement.GetProperty("cursor").GetString();
             if (string.IsNullOrEmpty(cursor)) throw new InvalidDataException("Dropbox lieferte keine Fortsetzung.");
         }
         throw new InvalidDataException("Zu viele Dropbox-Ergebnisse. Bitte den Stammordner einschränken.");
+    }
+    private void InvalidateCatalog()
+    {
+        _catalog = null;
+        _catalogLoadedAt = default;
     }
     public async Task<AssetVersion> MaterializeAsync(DropboxFile file, CancellationToken cancellation = default)
     {
