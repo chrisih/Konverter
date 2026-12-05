@@ -172,10 +172,9 @@ public static class GemeindeliedParser
         if (source != null)
         {
           EnsureDecodedEvt(source);
-          var record = TryFindEvtRecord(_decodedEvt!, source.Name, recordId);
-          if (record.HasValue)
+          var song = TryReadSongFromEvtRecord(_decodedEvt!, source.Name, recordId);
+          if (song != null)
           {
-            var song = ReadSongFromEvtRecord(record.Value.Raw, record.Value.Legacy, source.Name, recordId);
             SongCache[recordId] = song;
             return (song, song.Verses.Keys.OrderBy(number => number).ToList());
           }
@@ -266,8 +265,27 @@ public static class GemeindeliedParser
 
   private static Gemeindelied ReadSongFromEvtRecord(byte[] decoded, string path, string recordId)
   {
-    var (raw, legacy) = FindEvtRecord(decoded, path, recordId);
-    return ReadSongFromEvtRecord(raw, legacy, path, recordId);
+    return TryReadSongFromEvtRecord(decoded, path, recordId)
+      ?? throw new FileNotFoundException($"Datensatz '{recordId}' wurde in '{path}' nicht gefunden.", path);
+  }
+
+  private static Gemeindelied? TryReadSongFromEvtRecord(byte[] decoded, string path, string recordId)
+  {
+    var record = TryFindEvtRecord(decoded, path, recordId);
+    if (record.HasValue)
+      return ReadSongFromEvtRecord(record.Value.Raw, record.Value.Legacy, path, recordId);
+
+    if (!recordId.StartsWith("Eg", StringComparison.OrdinalIgnoreCase))
+      return null;
+
+    var songNumberText = recordId.Substring(2).Split('.')[0];
+    if (!int.TryParse(songNumberText, out var songNumber))
+      return null;
+
+    var fallbackRecord = TryFindEvtRecord(decoded, path, $"W{songNumber}");
+    return fallbackRecord.HasValue
+      ? ReadSongFromWRecord(fallbackRecord.Value.Raw, fallbackRecord.Value.Legacy, songNumber)
+      : null;
   }
 
   private static Gemeindelied ReadSongFromWRecord(string raw, bool legacy, int songNumber)
