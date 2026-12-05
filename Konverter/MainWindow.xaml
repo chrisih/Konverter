@@ -20,6 +20,7 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
       <Grid.ColumnDefinitions>
@@ -44,6 +45,10 @@
       <Button Grid.Row="2" Grid.Column="2" Content="Andere Vorlage" Command="{Binding BrowseBeamerCommand}" Margin="5" />
       <Button Grid.Row="2" Grid.Column="3" Content="Öffnen" Command="{Binding OpenBeamerCommand}" Margin="5" />
       
-      <Button Grid.Row="3" Content="PowerPoints erzeugen" Command="{Binding CreateCommand}" MaxWidth="200" Margin="5" />
+      <Label Grid.Row="3" Grid.Column="0" Content="Ausgabeordner" Margin="5" />
+      <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding OutputDirectory}" MinWidth="400" HorizontalAlignment="Stretch" Margin="5" />
+      <Button Grid.Row="3" Grid.Column="2" Content="Ordner auswählen" Command="{Binding BrowseOutputDirectoryCommand}" Margin="5" />
+
+      <Button Grid.Row="4" Content="PowerPoints erzeugen" Command="{Binding CreateCommand}" MaxWidth="200" Margin="5" />
     </Grid>
 </Window>

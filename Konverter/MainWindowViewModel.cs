@@ -17,6 +17,7 @@ namespace Konverter
       BrowseExcelCommand = new DelegateCommand(BrowseExcel);
       BrowseStreamCommand = new DelegateCommand(BrowseStream);
       BrowseBeamerCommand = new DelegateCommand(BrowseBeamer);
+      BrowseOutputDirectoryCommand = new DelegateCommand(BrowseOutputDirectory);
       OpenExcelCommand = new DelegateCommand(OpenExcel);
       OpenStreamCommand = new DelegateCommand(OpenStream);
       OpenBeamerCommand = new DelegateCommand(OpenBeamer);
@@ -25,6 +26,9 @@ namespace Konverter
       ExcelSheetFileName = Properties.Settings.Default.ExcelTemplate;
       StreamTemplateFileName = Properties.Settings.Default.StreamTemplate;
       BeamerTemplateFileName = Properties.Settings.Default.BeamerTemplate;
+      OutputDirectory = string.IsNullOrWhiteSpace(Properties.Settings.Default.OutputDirectory)
+        ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+        : Properties.Settings.Default.OutputDirectory;
     }
 
     public ICommand OpenBeamerCommand { get; }
@@ -86,6 +90,20 @@ namespace Konverter
         BeamerTemplateFileName = svc.GetFullFileName();
     }
 
+    public ICommand BrowseOutputDirectoryCommand { get; }
+
+    private void BrowseOutputDirectory()
+    {
+      using var dialog = new System.Windows.Forms.FolderBrowserDialog
+      {
+        Description = "Ordner für die erstellten PowerPoints auswählen",
+        SelectedPath = OutputDirectory
+      };
+
+      if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        OutputDirectory = dialog.SelectedPath;
+    }
+
     public ICommand CreateCommand { get; }
     private bool CanCreate()
     {
@@ -100,8 +118,12 @@ namespace Konverter
     {
       try
       {
+        var outputDirectory = OutputDirectory;
+        var datePrefix = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
         await Task.Run(() =>
         {
+          Directory.CreateDirectory(outputDirectory);
           ExcelApp? sharedExcel = null;
           Microsoft.Office.Interop.Excel.Workbook? sharedSchedule = null;
           PowerPointApp? sharedPowerPoint = null;
@@ -115,15 +137,22 @@ namespace Konverter
             if (File.Exists(StreamTemplateFileName))
             {
               var converter = new Converter(ExcelSheetFileName, StreamTemplateFileName, sharedExcel, sharedSchedule, sharedPowerPoint);
-              converter.Convert();
+              var presentation = converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen16x9);
+              presentation.SaveAs(
+                Path.Combine(outputDirectory, $"{datePrefix}-Stream.ppt"),
+                PpSaveAsFileType.ppSaveAsPresentation,
+                Microsoft.Office.Core.MsoTriState.msoTrue);
               System.Windows.Application.Current.Dispatcher.Invoke(() => Converter = converter);
             }
 
-            if (File.Exists(BeamerTemplateFileName)
-              && !string.Equals(StreamTemplateFileName, BeamerTemplateFileName, StringComparison.OrdinalIgnoreCase))
+            if (File.Exists(BeamerTemplateFileName))
             {
               var converter = new Converter(ExcelSheetFileName, BeamerTemplateFileName, sharedExcel, sharedSchedule, sharedPowerPoint);
-              converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen);
+              var presentation = converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen);
+              presentation.SaveAs(
+                Path.Combine(outputDirectory, $"{datePrefix}-Beamer.ppt"),
+                PpSaveAsFileType.ppSaveAsPresentation,
+                Microsoft.Office.Core.MsoTriState.msoTrue);
               System.Windows.Application.Current.Dispatcher.Invoke(() => Converter = converter);
             }
           }
@@ -166,6 +195,12 @@ namespace Konverter
       set => SetValue(value, SaveBeamerFileName);
     }
 
+    public string OutputDirectory
+    {
+      get => GetValue<string>();
+      set => SetValue(value, SaveOutputDirectory);
+    }
+
     private void SaveExcelFileName()
     {
       Properties.Settings.Default.ExcelTemplate = ExcelSheetFileName;
@@ -181,6 +216,12 @@ namespace Konverter
     private void SaveBeamerFileName()
     {
       Properties.Settings.Default.BeamerTemplate = BeamerTemplateFileName;
+      Properties.Settings.Default.Save();
+    }
+
+    private void SaveOutputDirectory()
+    {
+      Properties.Settings.Default.OutputDirectory = OutputDirectory;
       Properties.Settings.Default.Save();
     }
   }

@@ -3,6 +3,7 @@ using Dropbox.Api.Files;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using Application = System.Windows.Application;
 
 namespace Konverter;
 
