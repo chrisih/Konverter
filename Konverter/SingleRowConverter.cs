@@ -173,10 +173,15 @@ public class SingleRowConverter
   private string? GetShapeName(Shape generatedShape)
   {
     foreach (Shape shape in _layout!.Shapes)
-      if (shape.Top == generatedShape.Top
-        && shape.Left == generatedShape.Left
-        && shape.Width == generatedShape.Width
-        && shape.Height == generatedShape.Height)
+      if (string.Equals(shape.Name, generatedShape.Name, StringComparison.Ordinal))
+        return shape.Name;
+
+    const double positionTolerance = 1;
+    foreach (Shape shape in _layout.Shapes)
+      if (Math.Abs(shape.Top - generatedShape.Top) < positionTolerance
+        && Math.Abs(shape.Left - generatedShape.Left) < positionTolerance
+        && Math.Abs(shape.Width - generatedShape.Width) < positionTolerance
+        && Math.Abs(shape.Height - generatedShape.Height) < positionTolerance)
         return shape.Name;
     return null;
   }
@@ -251,7 +256,6 @@ public class SingleRowConverter
 
         _iterator(() => { });
         _title = originalTitleText;
-        _footer = $"Vers {verseNumber}";
         _content = $"{verseNumber}) {verseText}";
         _isGemeindeliedVerse = true;
         CreatePopulatedSlide();

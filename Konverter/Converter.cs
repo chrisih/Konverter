@@ -2,6 +2,7 @@
 using Microsoft.Office.Core;
 using Microsoft.Office.Interop.Excel;
 using Microsoft.Office.Interop.PowerPoint;
+using System.Runtime.InteropServices;
 using Action = System.Action;
 using ExcelApp = Microsoft.Office.Interop.Excel.Application;
 using PowerPointApp = Microsoft.Office.Interop.PowerPoint.Application;
@@ -12,8 +13,8 @@ public class Converter : ViewModelBase
 {
   private readonly string _excelFile;
   private readonly string _templateFile;
-  private readonly ExcelApp? _sharedExcel;
-  private readonly Workbook? _sharedSchedule;
+  private ExcelApp? _sharedExcel;
+  private Workbook? _sharedSchedule;
   private readonly PowerPointApp? _sharedPowerPoint;
   private bool _ownsScheduleAndApplications;
 
@@ -58,9 +59,18 @@ public class Converter : ViewModelBase
         Result.PageSetup.SlideSize = type.Value;
       Execute(() =>
       {
-        ProcessSheet = Schedule.Worksheets.Count >= 2
-          ? Schedule.Worksheets[2] as Worksheet
-          : null;
+        var worksheets = Schedule.Worksheets;
+        try
+        {
+          ProcessSheet = worksheets.Count >= 2
+            ? worksheets[2] as Worksheet
+            : null;
+        }
+        finally
+        {
+          Marshal.ReleaseComObject(worksheets);
+        }
+
         if (ProcessSheet == null)
           throw new InvalidOperationException("Die Excel-Arbeitsmappe muss mindestens zwei Arbeitsblätter enthalten.");
       });
@@ -72,38 +82,87 @@ public class Converter : ViewModelBase
     }
     finally
     {
-      if (_ownsScheduleAndApplications)
+      try
       {
-        if (Schedule != null)
-          Schedule.Close(0);
-        if (Excel != null)
-          Excel.Quit();
+        if (ProcessSheet != null)
+          Marshal.ReleaseComObject(ProcessSheet);
       }
-      if (!completed && PowerPoint != null)
+      finally
+      {
+        ProcessSheet = null!;
+
+        if (_ownsScheduleAndApplications)
+        {
+          try
+          {
+            Schedule?.Close(0);
+          }
+          finally
+          {
+            try
+            {
+              if (Schedule != null)
+                Marshal.ReleaseComObject(Schedule);
+            }
+            finally
+            {
+              Schedule = null!;
+              try
+              {
+                Excel?.Quit();
+              }
+              finally
+              {
+                if (Excel != null)
+                  Marshal.ReleaseComObject(Excel);
+                Excel = null!;
+              }
+            }
+          }
+        }
+        else
+        {
+          Schedule = null!;
+          Excel = null!;
+        }
+
+        _sharedSchedule = null;
+        _sharedExcel = null;
+      }
+
+      if (_ownsScheduleAndApplications && !completed && PowerPoint != null)
         PowerPoint.Quit();
     }
   }
 
   private void IterateAndCreateSlides()
   {
-    var values = ProcessSheet.Range["B4:G199"].Value2 as object[,];
-    if (values == null)
-      return;
-
-    for (int index = 1; index <= values.GetLength(0); index++)
+    var range = ProcessSheet.Range["B4:G199"];
+    try
     {
-      if (values[index, 1] == null)
-        continue;
+      var values = range.Value2 as object[,];
+      if (values == null)
+        return;
 
-      var converter = new SingleRowConverter(
-        values[index, 1],
-        values[index, 3],
-        values[index, 2],
-        values[index, 4],
-        values[index, 5],
-        values[index, 6],
-        CustomLayouts);
-      converter.Convert(Result, Execute);
+      for (int index = 1; index <= values.GetLength(0); index++)
+      {
+        if (values[index, 1] == null)
+          continue;
+
+        var converter = new SingleRowConverter(
+          values[index, 1],
+          values[index, 3],
+          values[index, 2],
+          values[index, 4],
+          values[index, 5],
+          values[index, 6],
+          CustomLayouts);
+        converter.Convert(Result, Execute);
+      }
+    }
+    finally
+    {
+      Marshal.ReleaseComObject(range);
     }
   }
 

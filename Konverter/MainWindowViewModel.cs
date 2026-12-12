@@ -2,6 +2,7 @@
 using DevExpress.Mvvm.UI;
 using Microsoft.Office.Interop.PowerPoint;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Input;
@@ -51,10 +52,39 @@ namespace Konverter
 
     private void OpenExcel()
     {
-      var app = new ExcelApp();
-      var workbook = app.Workbooks.Open(ExcelSheetFileName);
-      app.Visible = true;
-      app.WindowState = Microsoft.Office.Interop.Excel.XlWindowState.xlNormal;
+      ExcelApp? app = null;
+      Microsoft.Office.Interop.Excel.Workbooks? workbooks = null;
+      Microsoft.Office.Interop.Excel.Workbook? workbook = null;
+
+      try
+      {
+        app = new ExcelApp();
+        workbooks = app.Workbooks;
+        workbook = workbooks.Open(ExcelSheetFileName);
+        app.Visible = true;
+        app.WindowState = Microsoft.Office.Interop.Excel.XlWindowState.xlNormal;
+      }
+      finally
+      {
+        try
+        {
+          if (workbook != null)
+            Marshal.ReleaseComObject(workbook);
+        }
+        finally
+        {
+          try
+          {
+            if (workbooks != null)
+              Marshal.ReleaseComObject(workbooks);
+          }
+          finally
+          {
+            if (app != null)
+              Marshal.ReleaseComObject(app);
+          }
+        }
+      }
     }
 
     public ICommand BrowseExcelCommand { get; }
@@ -121,17 +151,21 @@ namespace Konverter
         var outputDirectory = OutputDirectory;
         var datePrefix = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
-        await Task.Run(() =>
+        await RunInSta(() =>
         {
           Directory.CreateDirectory(outputDirectory);
           ExcelApp? sharedExcel = null;
+          Microsoft.Office.Interop.Excel.Workbooks? workbooks = null;
           Microsoft.Office.Interop.Excel.Workbook? sharedSchedule = null;
           PowerPointApp? sharedPowerPoint = null;
 
           try
           {
             sharedExcel = new ExcelApp();
-            sharedSchedule = sharedExcel.Workbooks.Open(ExcelSheetFileName, 0, true);
+            workbooks = sharedExcel.Workbooks;
+            sharedSchedule = workbooks.Open(ExcelSheetFileName, 0, true);
+            Marshal.ReleaseComObject(workbooks);
+            workbooks = null;
             sharedPowerPoint = new PowerPointApp();
 
             if (File.Exists(StreamTemplateFileName))
@@ -139,8 +173,8 @@ namespace Konverter
               var converter = new Converter(ExcelSheetFileName, StreamTemplateFileName, sharedExcel, sharedSchedule, sharedPowerPoint);
               var presentation = converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen16x9);
               presentation.SaveAs(
-                Path.Combine(outputDirectory, $"{datePrefix}-Stream.ppt"),
-                PpSaveAsFileType.ppSaveAsPresentation,
+                Path.Combine(outputDirectory, $"{datePrefix}-Stream.pptx"),
+                PpSaveAsFileType.ppSaveAsOpenXMLPresentation,
                 Microsoft.Office.Core.MsoTriState.msoTrue);
               System.Windows.Application.Current.Dispatcher.Invoke(() => Converter = converter);
             }
@@ -150,17 +184,63 @@ namespace Konverter
               var converter = new Converter(ExcelSheetFileName, BeamerTemplateFileName, sharedExcel, sharedSchedule, sharedPowerPoint);
               var presentation = converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen);
               presentation.SaveAs(
-                Path.Combine(outputDirectory, $"{datePrefix}-Beamer.ppt"),
-                PpSaveAsFileType.ppSaveAsPresentation,
+                Path.Combine(outputDirectory, $"{datePrefix}-Beamer.pptx"),
+                PpSaveAsFileType.ppSaveAsOpenXMLPresentation,
                 Microsoft.Office.Core.MsoTriState.msoTrue);
               System.Windows.Application.Current.Dispatcher.Invoke(() => Converter = converter);
             }
           }
           finally
           {
-            sharedSchedule?.Close(0);
-            sharedExcel?.Quit();
-            sharedPowerPoint?.Quit();
+            try
+            {
+              if (workbooks != null)
+                Marshal.ReleaseComObject(workbooks);
+            }
+            finally
+            {
+              try
+              {
+                sharedSchedule?.Close(0);
+              }
+              finally
+              {
+                try
+                {
+                  if (sharedSchedule != null)
+                    Marshal.ReleaseComObject(sharedSchedule);
+                }
+                finally
+                {
+                  try
+                  {
+                    sharedExcel?.Quit();
+                  }
+                  finally
+                  {
+                    try
+                    {
+                      if (sharedExcel != null)
+                        Marshal.ReleaseComObject(sharedExcel);
+                    }
+                    finally
+                    {
+                      if (sharedPowerPoint != null)
+                      {
+                        try
+                        {
+                          sharedPowerPoint.Quit();
+                        }
+                        finally
+                        {
+                          Marshal.ReleaseComObject(sharedPowerPoint);
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         });
       }
@@ -169,6 +249,28 @@ namespace Konverter
         System.Windows.Application.Current.Dispatcher.Invoke(() =>
           System.Windows.MessageBox.Show(ex.Message, "Fehler beim Erzeugen", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error));
       }
+    }
+
+    private static Task RunInSta(Action work)
+    {
+      var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+      var thread = new Thread(() =>
+      {
+        try
+        {
+          work();
+          completion.TrySetResult(true);
+        }
+        catch (Exception ex)
+        {
+          completion.TrySetException(ex);
+        }
+      });
+
+      thread.SetApartmentState(ApartmentState.STA);
+      thread.IsBackground = true;
+      thread.Start();
+      return completion.Task;
     }
 
     public Converter Converter

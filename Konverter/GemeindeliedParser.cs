@@ -72,7 +72,7 @@ public static class GemeindeliedParser
     var songNumber = int.Parse(selection.Groups["song"].Value);
     var verseText = selection.Groups["verses"].Value.Trim();
     if (string.IsNullOrWhiteSpace(verseText))
-      throw new FormatException($"Für EG {songNumber} wurden keine Verse angegeben.");
+      return (songNumber, Array.Empty<int>());
 
     var verseNumbers = new SortedSet<int>();
     foreach (var token in Regex.Split(verseText, @"[,+]")
@@ -172,18 +172,21 @@ public static class GemeindeliedParser
         if (source != null)
         {
           EnsureDecodedEvt(source);
-          var song = TryReadSongFromEvtRecord(_decodedEvt!, source.Name, recordId);
-          if (song != null)
+          var exactSong = TryReadSongFromEvtRecord(_decodedEvt!, source.Name, recordId);
+          if (exactSong != null)
           {
-            SongCache[recordId] = song;
-            return (song, song.Verses.Keys.OrderBy(number => number).ToList());
+            SongCache[recordId] = exactSong;
+            return (exactSong, exactSong.Verses.Keys.OrderBy(number => number).ToList());
           }
         }
       }
     }
 
     var (songNumber, verseNumbers) = ParseSelection(value);
-    return (ReadSong(songNumber), verseNumbers);
+    var song = ReadSong(songNumber);
+    return (song, verseNumbers.Count == 0
+      ? song.Verses.Keys.OrderBy(number => number).ToList()
+      : verseNumbers);
   }
 
   public static bool TryParsePsalmNumber(string? value, out int number)
@@ -320,7 +323,9 @@ public static class GemeindeliedParser
   {
     var paragraphs = ReadEvtParagraphs(raw, legacy);
     var lines = paragraphs
-      .Where(paragraph => paragraph.Style != 0x04)
+      .Where(paragraph => paragraph.Style == 0x0e
+        || paragraph.Style == 0x09
+        || paragraph.Style == 0x01)
       .Select(paragraph => paragraph.Text.TrimEnd())
       .ToArray();
     var headingIndex = Array.FindIndex(lines, line =>
@@ -531,6 +536,7 @@ public static class GemeindeliedParser
     var verses = new Dictionary<int, string>();
     var verseNumber = 0;
     var verseLines = new List<string>();
+    var unnumberedLines = new List<string>();
 
     void FinishVerse()
     {
@@ -564,7 +570,11 @@ public static class GemeindeliedParser
       }
 
       if (verseNumber == 0)
+      {
+        if (line.Length > 0 && !IsVerseMetadata(line))
+          unnumberedLines.Add(line);
         continue;
+      }
 
       if (IsVerseMetadata(line))
       {
@@ -578,6 +588,9 @@ public static class GemeindeliedParser
     }
 
     FinishVerse();
+
+    if (verses.Count == 0 && unnumberedLines.Count > 0)
+      verses[1] = string.Join(Environment.NewLine, unnumberedLines).Trim();
 
     if (verses.Count == 0 && requireVerses)
       throw new FileFormatException($"Für EG {songNumber} wurden keine nummerierten Verse gefunden.");
