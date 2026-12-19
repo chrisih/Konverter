@@ -415,6 +415,7 @@ public static class GemeindeliedParser
     var text = new StringBuilder();
     byte style = 0;
     var hidden = false;
+    var skipSuperscript = false;
 
     void FinishParagraph()
     {
@@ -424,6 +425,7 @@ public static class GemeindeliedParser
 
       text.Clear();
       style = 0;
+      skipSuperscript = false;
     }
 
     for (var i = 0; i < raw.Length; i++)
@@ -468,11 +470,15 @@ public static class GemeindeliedParser
       {
         if (!hidden && style == 0)
           style = (byte)character;
+        else if (character == 0x03)
+          skipSuperscript = true;
+        else if (character == 0x01)
+          skipSuperscript = false;
         hidden = false;
         continue;
       }
 
-      if (!hidden)
+      if (!hidden && !skipSuperscript)
         text.Append(character);
     }
 

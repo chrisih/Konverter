@@ -173,12 +173,13 @@ public class SingleRowConverter
   private string? GetShapeName(Shape generatedShape)
   {
     foreach (Shape shape in _layout!.Shapes)
-      if (string.Equals(shape.Name, generatedShape.Name, StringComparison.Ordinal))
+      if (string.Equals(shape.Name.Trim(), generatedShape.Name.Trim(), StringComparison.OrdinalIgnoreCase))
         return shape.Name;
 
-    const double positionTolerance = 1;
+    const double positionTolerance = 5;
     foreach (Shape shape in _layout.Shapes)
-      if (Math.Abs(shape.Top - generatedShape.Top) < positionTolerance
+      if (shape.Type == generatedShape.Type
+        && Math.Abs(shape.Top - generatedShape.Top) < positionTolerance
         && Math.Abs(shape.Left - generatedShape.Left) < positionTolerance
         && Math.Abs(shape.Width - generatedShape.Width) < positionTolerance
         && Math.Abs(shape.Height - generatedShape.Height) < positionTolerance)
@@ -188,23 +189,23 @@ public class SingleRowConverter
 
   private void SetBasicShapeValues(Shape shape)
   {
-    var shapeName = GetShapeName(shape);
+    var shapeName = GetShapeName(shape)?.Trim();
     if (shapeName == null)
       return;
 
-    if (shapeName == $"{Constants.Titel}")
+    if (string.Equals(shapeName, Constants.Titel, StringComparison.OrdinalIgnoreCase))
     {
       SetTextToFitShape(shape, _title);
     }
-    else if (shapeName == $"{Constants.Bild}" && !string.IsNullOrWhiteSpace(_imageName))
+    else if (string.Equals(shapeName, Constants.Bild, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(_imageName))
     {
       shape.Fill.UserPicture(_imageName);
     }
-    else if (shapeName == $"{Constants.Untertitel}")
+    else if (string.Equals(shapeName, Constants.Untertitel, StringComparison.OrdinalIgnoreCase))
     {
       SetTextToFitShape(shape, _footer);
     }
-    else if (shapeName == $"{Constants.Inhalt}")
+    else if (string.Equals(shapeName, Constants.Inhalt, StringComparison.OrdinalIgnoreCase))
     {
       var content = _content;
       if (_isGemeindeliedVerse && HasWideContentArea(shape))
@@ -212,11 +213,11 @@ public class SingleRowConverter
 
       SetTextToFitShape(shape, content);
     }
-    else if (shapeName == $"{Constants.Autor}")
+    else if (string.Equals(shapeName, Constants.Autor, StringComparison.OrdinalIgnoreCase))
     {
       SetTextToFitShape(shape, _author);
     }
-    else if (shapeName == $"{Constants.Copyright}")
+    else if (string.Equals(shapeName, Constants.Copyright, StringComparison.OrdinalIgnoreCase))
     {
       SetTextToFitShape(shape, _copyright);
     }
