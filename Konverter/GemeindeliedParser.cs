@@ -53,7 +53,7 @@ public static class GemeindeliedParser
     RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
   private static readonly Regex PsalmRecordHeading = new(
-    @"^\s*W\s*(?<number>\d+)\s+(?<reference>Psalm\s+\d+(?:\s+[IVX]+)?)\s*$",
+    @"^\s*W\s*(?<number>\d+)\s+(?<reference>\S(?:.*?\S)?)\s*$",
     RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
   private static readonly Regex VerseRange = new(
@@ -221,7 +221,7 @@ public static class GemeindeliedParser
           && int.Parse(match.Groups["number"].Value) == egNumber);
 
       if (heading == null || !heading.Success)
-        throw new FileFormatException($"W {egNumber} ist kein unterstuetzter Psalm-Datensatz in '{source.Name}'.");
+        throw new FileFormatException($"Der Datensatz W {egNumber} hat keine passende Ueberschrift in '{source.Name}'.");
 
       var verses = FormatPsalmVerses(paragraphs
         .Where(paragraph => paragraph.Style == 0x01)
@@ -498,7 +498,7 @@ public static class GemeindeliedParser
       .ToList();
 
     if (lines.Count == 0)
-      throw new FileFormatException("Der Psalm-Datensatz enthaelt keine Verse.");
+      throw new FileFormatException("Der Datensatz enthaelt keinen Gebetstext.");
 
     var verses = new List<string>();
     var currentVerse = new List<string>();

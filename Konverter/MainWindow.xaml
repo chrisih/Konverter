@@ -21,7 +21,7 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
-        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
@@ -50,5 +50,6 @@
       <Button Grid.Row="3" Grid.Column="2" Content="Ordner auswählen" Command="{Binding BrowseOutputDirectoryCommand}" Margin="5" />
 
       <Button Grid.Row="4" Content="PowerPoints erzeugen" Command="{Binding CreateCommand}" MaxWidth="200" Margin="5" />
+      <Button Grid.Row="5" Content="Word-Ablauf importieren" Command="{Binding ImportWordCommand}" MaxWidth="220" Margin="5" />
     </Grid>
 </Window>

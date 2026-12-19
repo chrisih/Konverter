@@ -23,6 +23,7 @@ namespace Konverter
       OpenStreamCommand = new DelegateCommand(OpenStream);
       OpenBeamerCommand = new DelegateCommand(OpenBeamer);
       CreateCommand = new AsyncCommand(Create, CanCreate);
+      ImportWordCommand = new AsyncCommand(ImportWordSchedule, CanImportWord);
 
       ExcelSheetFileName = Properties.Settings.Default.ExcelTemplate;
       StreamTemplateFileName = Properties.Settings.Default.StreamTemplate;
@@ -132,6 +133,57 @@ namespace Konverter
 
       if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
         OutputDirectory = dialog.SelectedPath;
+    }
+
+    public ICommand ImportWordCommand { get; }
+
+    private bool CanImportWord() => File.Exists(ExcelSheetFileName);
+
+    private async Task ImportWordSchedule()
+    {
+      var wordDialog = new OpenFileDialogService
+      {
+        Multiselect = false,
+        CheckFileExists = true,
+        Filter = "Word-Dokumente|*.docx"
+      };
+      if (!wordDialog.ShowDialog())
+        return;
+
+      var wordFile = wordDialog.GetFullFileName();
+      var saveDialog = new Microsoft.Win32.SaveFileDialog
+      {
+        AddExtension = true,
+        DefaultExt = ".xlsx",
+        Filter = "Excel-Arbeitsmappe|*.xlsx",
+        InitialDirectory = Directory.Exists(OutputDirectory) ? OutputDirectory : Path.GetDirectoryName(wordFile),
+        FileName = Path.GetFileNameWithoutExtension(wordFile) + "-vorlaeufig.xlsx",
+        OverwritePrompt = true
+      };
+      if (saveDialog.ShowDialog() != true)
+        return;
+
+      try
+      {
+        var rows = WordScheduleImporter.ReadDocx(wordFile);
+        var outputFile = saveDialog.FileName;
+        await RunInSta(() => WordScheduleImporter.WriteWorkbook(ExcelSheetFileName, outputFile, rows));
+        ExcelSheetFileName = outputFile;
+        var reviewCount = rows.Count(row => row.Type == null);
+        System.Windows.MessageBox.Show(
+          $"Der vorläufige Ablauf wurde gespeichert:\n{outputFile}\n\n{reviewCount} Zeilen sind mit 'PRÜFEN' markiert und müssen manuell ergänzt werden.",
+          "Word-Ablauf importiert",
+          System.Windows.MessageBoxButton.OK,
+          System.Windows.MessageBoxImage.Information);
+      }
+      catch (Exception ex)
+      {
+        System.Windows.MessageBox.Show(
+          ex.Message,
+          "Fehler beim Word-Import",
+          System.Windows.MessageBoxButton.OK,
+          System.Windows.MessageBoxImage.Error);
+      }
     }
 
     public ICommand CreateCommand { get; }

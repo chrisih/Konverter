@@ -87,7 +87,7 @@ public class SingleRowConverter
     return targetSlide;
   }
 
-  private void ImportPowerPoint()
+  private void ImportPowerPoint(bool extractBandMetadata = false)
   {
     // no file --> show dummy slide
     if (string.IsNullOrWhiteSpace(_content) || !File.Exists(_content))
@@ -110,6 +110,20 @@ public class SingleRowConverter
         MsoTriState.msoCTrue,
         MsoTriState.msoFalse);
 
+      var author = _author;
+      var copyright = _copyright;
+      if (extractBandMetadata && IsWidescreenSlide())
+      {
+        if (toImport.Slides.Count == 0)
+          throw new InvalidDataException($"Die Bandlied-PowerPoint '{_content}' enthält keine Titelfolie.");
+
+        var metadata = ReadBandliedMetadata(toImport.Slides[1]);
+        author = metadata.Author ?? author;
+        copyright = metadata.Copyright ?? copyright;
+        if (string.IsNullOrWhiteSpace(author) || string.IsNullOrWhiteSpace(copyright))
+          throw new InvalidDataException($"Autor oder Copyright konnte in der Titelfolie von '{_content}' nicht ermittelt werden. Bitte die fehlenden Angaben im Excel-Ablauf eintragen.");
+      }
+
       foreach (Slide sourceSlide in toImport.Slides)
       {
         var targetSlide = CreateTargetSlide();
@@ -125,7 +139,7 @@ public class SingleRowConverter
 
           var shapes = new List<Shape>(targetSlide.Shapes.OfType<Shape>());
           foreach (Shape shape in shapes)
-            SetBasicShapeValues(shape);
+            SetBasicShapeValues(shape, author, copyright);
         }
         finally
         {
@@ -145,7 +159,7 @@ public class SingleRowConverter
   {
     if (!string.IsNullOrWhiteSpace(_content) && File.Exists(_content))
     {
-      ImportPowerPoint();
+      ImportPowerPoint(extractBandMetadata: true);
       return;
     }
 
@@ -160,12 +174,44 @@ public class SingleRowConverter
     try
     {
       _content = DropboxBandliedService.DownloadByTitle(title);
-      ImportPowerPoint();
+      ImportPowerPoint(extractBandMetadata: true);
     }
     finally
     {
       _content = originalContent;
     }
+  }
+
+  private static (string? Author, string? Copyright) ReadBandliedMetadata(Slide titleSlide)
+  {
+    var texts = new List<string>();
+
+    void ReadShape(Shape shape)
+    {
+      if (shape.Type == MsoShapeType.msoGroup)
+      {
+        foreach (Shape child in shape.GroupItems)
+          ReadShape(child);
+      }
+      else if (shape.HasTextFrame == MsoTriState.msoTrue
+        && shape.TextFrame.HasText == MsoTriState.msoTrue)
+      {
+        var text = shape.TextFrame.TextRange.Text.Trim();
+        if (text.Length > 0)
+          texts.Add(text.Replace('\v', '\n').Replace('\r', '\n'));
+      }
+    }
+
+    foreach (Shape shape in titleSlide.Shapes)
+      ReadShape(shape);
+
+    var authors = texts.Where(text => System.Text.RegularExpressions.Regex.IsMatch(
+      text, @"(?im)^\s*(?:text|melodie|musik)(?:\s+und\s+(?:text|melodie|musik))?\s*:")).ToList();
+    var copyrights = texts.Where(text => System.Text.RegularExpressions.Regex.IsMatch(
+      text, @"(?i)©|\(c\)|\bcopyright\b")).ToList();
+
+    return (authors.Count == 0 ? null : string.Join(Environment.NewLine, authors),
+      copyrights.Count == 0 ? null : string.Join(Environment.NewLine, copyrights));
   }
 
   private string? _imageName;
@@ -187,7 +233,7 @@ public class SingleRowConverter
     return null;
   }
 
-  private void SetBasicShapeValues(Shape shape)
+  private void SetBasicShapeValues(Shape shape, string? author = null, string? copyright = null)
   {
     var shapeName = GetShapeName(shape)?.Trim();
     if (shapeName == null)
@@ -215,11 +261,11 @@ public class SingleRowConverter
     }
     else if (string.Equals(shapeName, Constants.Autor, StringComparison.OrdinalIgnoreCase))
     {
-      SetTextToFitShape(shape, _author);
+      SetTextToFitShape(shape, author ?? _author);
     }
     else if (string.Equals(shapeName, Constants.Copyright, StringComparison.OrdinalIgnoreCase))
     {
-      SetTextToFitShape(shape, _copyright);
+      SetTextToFitShape(shape, copyright ?? _copyright);
     }
   }
 

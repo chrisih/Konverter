@@ -146,7 +146,7 @@ public class Converter : ViewModelBase
 
       for (int index = 1; index <= values.GetLength(0); index++)
       {
-        if (values[index, 1] == null)
+        if (string.IsNullOrWhiteSpace(values[index, 1]?.ToString()))
           continue;
 
         var converter = new SingleRowConverter(
