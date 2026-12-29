@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Compression;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -13,6 +14,8 @@ internal sealed record ImportedScheduleRow(
   string Footer,
   string Author,
   string Copyright);
+
+internal sealed record ImportedSchedule(IReadOnlyList<ImportedScheduleRow> Rows, DateTime? ServiceDate);
 
 internal static class WordScheduleImporter
 {
@@ -33,7 +36,7 @@ internal static class WordScheduleImporter
     @"^(?:\d+[.)]\s*)?(?:Sakristeigebet|Glockengeläut|Votum|Verabschiedung\s+der\s+Kinder|Orgelnachspiel)\b",
     RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-  internal static IReadOnlyList<ImportedScheduleRow> ReadDocx(string fileName)
+  internal static ImportedSchedule ReadDocx(string fileName)
   {
     if (!File.Exists(fileName))
       throw new FileNotFoundException("Die Word-Ablaufdatei wurde nicht gefunden.", fileName);
@@ -53,8 +56,10 @@ internal static class WordScheduleImporter
       throw new InvalidDataException("In der Word-Datei wurden keine Ablaufzeilen gefunden.");
 
     var hasServiceTitle = paragraphs[0].StartsWith("Gottesdienst am ", StringComparison.OrdinalIgnoreCase);
+    DateTime? serviceDate = null;
     if (hasServiceTitle)
     {
+      serviceDate = ParseServiceDate(paragraphs[0]);
       paragraphs.RemoveAt(0);
       if (paragraphs.Count > 0 && ServiceSubtitle.IsMatch(paragraphs[0]))
         paragraphs.RemoveAt(0);
@@ -67,11 +72,24 @@ internal static class WordScheduleImporter
     if (rows.Count == 0)
       throw new InvalidDataException("In der Word-Datei wurden keine Ablaufpunkte gefunden.");
 
-    return rows;
+    return new ImportedSchedule(rows, serviceDate);
   }
 
-  internal static void WriteWorkbook(string templateFile, string outputFile, IReadOnlyList<ImportedScheduleRow> rows)
+  private static DateTime ParseServiceDate(string serviceTitle)
   {
+    var dateMatch = Regex.Match(
+      serviceTitle,
+      @"\b\d{1,2}\.\s*(?:[\p{L}]+\s+)?\d{4}\b|\b\d{1,2}\.\d{1,2}\.\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b");
+    if (!dateMatch.Success
+      || !DateTime.TryParse(dateMatch.Value, CultureInfo.GetCultureInfo("de-DE"), DateTimeStyles.None, out var serviceDate))
+      throw new InvalidDataException($"Das Gottesdienst-Datum in der Überschrift '{serviceTitle}' wurde nicht erkannt.");
+
+    return serviceDate.Date;
+  }
+
+  internal static void WriteWorkbook(string templateFile, string outputFile, ImportedSchedule schedule)
+  {
+    var rows = schedule.Rows;
     if (!File.Exists(templateFile))
       throw new FileNotFoundException("Die Excel-Ablaufvorlage wurde nicht gefunden.", templateFile);
     if (string.Equals(Path.GetFullPath(templateFile), Path.GetFullPath(outputFile), StringComparison.OrdinalIgnoreCase))
@@ -95,6 +113,16 @@ internal static class WordScheduleImporter
       worksheets = workbook.Worksheets;
       processSheet = worksheets[2] as Excel.Worksheet
         ?? throw new InvalidOperationException("Die Excel-Ablaufvorlage muss ein zweites Arbeitsblatt enthalten.");
+      var serviceDateCell = processSheet.Range["A1"];
+      try
+      {
+        serviceDateCell.Value2 = schedule.ServiceDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+      }
+      finally
+      {
+        System.Runtime.InteropServices.Marshal.ReleaseComObject(serviceDateCell);
+      }
+
       targetRange = processSheet.Range["B4:G199"];
       targetRange.ClearContents();
 

@@ -279,7 +279,34 @@ public class SingleRowConverter
 
   private void CreateGemeindeliedSlides()
   {
-    var (song, verseNumbers) = GemeindeliedParser.ReadSongSelection(_footer);
+    (Gemeindelied Song, IReadOnlyList<int> VerseNumbers) selection;
+    try
+    {
+      selection = GemeindeliedParser.ReadSongSelection(_footer);
+    }
+    catch (FormatException)
+    {
+      CreateSingleSlide();
+      return;
+    }
+    catch (FileNotFoundException)
+    {
+      CreateSingleSlide();
+      return;
+    }
+    catch (InvalidDataException)
+    {
+      CreateSingleSlide();
+      return;
+    }
+
+    var (song, verseNumbers) = selection;
+    if (verseNumbers.Any(verseNumber => !song.Verses.ContainsKey(verseNumber)))
+    {
+      CreateSingleSlide();
+      return;
+    }
+
     var originalTitle = _title;
     var originalFooter = _footer;
     var originalContent = _content;

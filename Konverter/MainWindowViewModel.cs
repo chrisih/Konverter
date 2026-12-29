@@ -165,11 +165,11 @@ namespace Konverter
 
       try
       {
-        var rows = WordScheduleImporter.ReadDocx(wordFile);
+        var schedule = WordScheduleImporter.ReadDocx(wordFile);
         var outputFile = saveDialog.FileName;
-        await RunInSta(() => WordScheduleImporter.WriteWorkbook(ExcelSheetFileName, outputFile, rows));
+        await RunInSta(() => WordScheduleImporter.WriteWorkbook(ExcelSheetFileName, outputFile, schedule));
         ExcelSheetFileName = outputFile;
-        var reviewCount = rows.Count(row => row.Type == null);
+        var reviewCount = schedule.Rows.Count(row => row.Type == null);
         System.Windows.MessageBox.Show(
           $"Der vorläufige Ablauf wurde gespeichert:\n{outputFile}\n\n{reviewCount} Zeilen sind mit 'PRÜFEN' markiert und müssen manuell ergänzt werden.",
           "Word-Ablauf importiert",
@@ -196,12 +196,63 @@ namespace Konverter
       return true;
     }
 
+    private static DateTime ReadServiceDate(Microsoft.Office.Interop.Excel.Workbook schedule)
+    {
+      Microsoft.Office.Interop.Excel.Sheets? worksheets = null;
+      Microsoft.Office.Interop.Excel.Worksheet? processSheet = null;
+      Microsoft.Office.Interop.Excel.Range? dateCell = null;
+
+      try
+      {
+        worksheets = schedule.Worksheets;
+        processSheet = worksheets[2] as Microsoft.Office.Interop.Excel.Worksheet
+          ?? throw new InvalidOperationException("Die Excel-Ablaufmappe muss ein zweites Arbeitsblatt enthalten.");
+        dateCell = processSheet.Range["A1"];
+        var value = dateCell.Value2;
+        if (value is double serialDate)
+          return DateTime.FromOADate(serialDate).Date;
+
+        if (DateTime.TryParseExact(
+          value?.ToString(),
+          "yyyy-MM-dd",
+          System.Globalization.CultureInfo.InvariantCulture,
+          System.Globalization.DateTimeStyles.None,
+          out var serviceDate))
+          return serviceDate.Date;
+
+        throw new InvalidDataException(
+          "Das Gottesdienst-Datum fehlt. Bitte in Zelle A1 als JJJJ-MM-TT eintragen oder eine Word-Datei mit der Überschrift 'Gottesdienst am <Datum>' importieren.");
+      }
+      finally
+      {
+        if (dateCell != null)
+          Marshal.ReleaseComObject(dateCell);
+        if (processSheet != null)
+          Marshal.ReleaseComObject(processSheet);
+        if (worksheets != null)
+          Marshal.ReleaseComObject(worksheets);
+      }
+    }
+
+    private static bool ConfirmOverwriteIfExists(string outputFile)
+    {
+      if (!File.Exists(outputFile))
+        return true;
+
+      return System.Windows.Application.Current.Dispatcher.Invoke(() =>
+        System.Windows.MessageBox.Show(
+          $"Die PowerPoint-Datei '{Path.GetFileName(outputFile)}' ist bereits vorhanden. Soll sie überschrieben werden?",
+          "PowerPoint-Datei überschreiben?",
+          System.Windows.MessageBoxButton.YesNo,
+          System.Windows.MessageBoxImage.Warning,
+          System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes);
+    }
+
     private async Task Create()
     {
       try
       {
         var outputDirectory = OutputDirectory;
-        var datePrefix = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
         await RunInSta(() =>
         {
@@ -210,36 +261,50 @@ namespace Konverter
           Microsoft.Office.Interop.Excel.Workbooks? workbooks = null;
           Microsoft.Office.Interop.Excel.Workbook? sharedSchedule = null;
           PowerPointApp? sharedPowerPoint = null;
+          var hasSavedPresentation = false;
 
           try
           {
             sharedExcel = new ExcelApp();
             workbooks = sharedExcel.Workbooks;
             sharedSchedule = workbooks.Open(ExcelSheetFileName, 0, true);
+            var datePrefix = ReadServiceDate(sharedSchedule)
+              .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             Marshal.ReleaseComObject(workbooks);
             workbooks = null;
             sharedPowerPoint = new PowerPointApp();
+            sharedPowerPoint.Visible = Microsoft.Office.Core.MsoTriState.msoTrue;
 
             if (File.Exists(StreamTemplateFileName))
             {
-              var converter = new Converter(ExcelSheetFileName, StreamTemplateFileName, sharedExcel, sharedSchedule, sharedPowerPoint);
-              var presentation = converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen16x9);
-              presentation.SaveAs(
-                Path.Combine(outputDirectory, $"{datePrefix}-Stream.pptx"),
-                PpSaveAsFileType.ppSaveAsOpenXMLPresentation,
-                Microsoft.Office.Core.MsoTriState.msoTrue);
-              System.Windows.Application.Current.Dispatcher.Invoke(() => Converter = converter);
+              var outputFile = Path.Combine(outputDirectory, $"{datePrefix}-Stream.pptx");
+              if (ConfirmOverwriteIfExists(outputFile))
+              {
+                var converter = new Converter(ExcelSheetFileName, StreamTemplateFileName, sharedExcel, sharedSchedule, sharedPowerPoint);
+                var presentation = converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen16x9);
+                presentation.SaveAs(
+                  outputFile,
+                  PpSaveAsFileType.ppSaveAsOpenXMLPresentation,
+                  Microsoft.Office.Core.MsoTriState.msoTrue);
+                hasSavedPresentation = true;
+                System.Windows.Application.Current.Dispatcher.Invoke(() => Converter = converter);
+              }
             }
 
             if (File.Exists(BeamerTemplateFileName))
             {
-              var converter = new Converter(ExcelSheetFileName, BeamerTemplateFileName, sharedExcel, sharedSchedule, sharedPowerPoint);
-              var presentation = converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen);
-              presentation.SaveAs(
-                Path.Combine(outputDirectory, $"{datePrefix}-Beamer.pptx"),
-                PpSaveAsFileType.ppSaveAsOpenXMLPresentation,
-                Microsoft.Office.Core.MsoTriState.msoTrue);
-              System.Windows.Application.Current.Dispatcher.Invoke(() => Converter = converter);
+              var outputFile = Path.Combine(outputDirectory, $"{datePrefix}-Beamer.pptx");
+              if (ConfirmOverwriteIfExists(outputFile))
+              {
+                var converter = new Converter(ExcelSheetFileName, BeamerTemplateFileName, sharedExcel, sharedSchedule, sharedPowerPoint);
+                var presentation = converter.Convert(PpSlideSizeType.ppSlideSizeOnScreen);
+                presentation.SaveAs(
+                  outputFile,
+                  PpSaveAsFileType.ppSaveAsOpenXMLPresentation,
+                  Microsoft.Office.Core.MsoTriState.msoTrue);
+                hasSavedPresentation = true;
+                System.Windows.Application.Current.Dispatcher.Invoke(() => Converter = converter);
+              }
             }
           }
           finally
@@ -281,7 +346,8 @@ namespace Konverter
                       {
                         try
                         {
-                          sharedPowerPoint.Quit();
+                          if (!hasSavedPresentation)
+                            sharedPowerPoint.Quit();
                         }
                         finally
                         {

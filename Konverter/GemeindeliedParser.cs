@@ -33,8 +33,8 @@ public static class GemeindeliedParser
     RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
   private static readonly Regex VerseHeading = new(
-    @"^\s*(?<number>\d+)\s*[.)]\s*(?<text>.*)$",
-    RegexOptions.Compiled);
+    @"^\s*(?<number>\d+)\s*(?:dt)?[.)]\s*(?<text>.*)$",
+    RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
   private static readonly Regex FootnoteHeading = new(
     @"^\s*[a-z]\)\s+\S",
