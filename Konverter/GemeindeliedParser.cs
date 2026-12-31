@@ -33,7 +33,11 @@ public static class GemeindeliedParser
     RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
   private static readonly Regex VerseHeading = new(
-    @"^\s*(?<number>\d+)\s*(?:dt)?[.)]\s*(?<text>.*)$",
+    @"^\s*(?<number>\d+)\s*(?:(?<languageBefore>dt|de|deutsch|en|eng|engl|fr|fra|franz|es|spa|span|it|ita|la|lat)\s*[.)]|[.)]\s*(?:(?<languageAfter>dt|de|deutsch|en|eng|engl|fr|fra|franz|es|spa|span|it|ita|la|lat)\s*[.)]?)?)\s*(?<text>.*)$",
+    RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+  private static readonly Regex RepeatedRefrainInstruction = new(
+    @"\b(?:Kehrvers|Refrain)\b.*\bnach\s+jeder\s+Strophe\b.*\bwiederholt\b|\bnach\s+jeder\s+Strophe\b.*\b(?:Kehrvers|Refrain)\b.*\bwiederholt\b",
     RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
   private static readonly Regex FootnoteHeading = new(
@@ -308,7 +312,9 @@ public static class GemeindeliedParser
     var heading = WSongHeading.Match(paragraphs[headingIndex].Text.Trim());
     var lines = paragraphs
       .Skip(headingIndex + 1)
-      .Where(paragraph => paragraph.Style == 0x09 || paragraph.Style == 0x01)
+      .Where(paragraph => paragraph.Style == 0x09
+        || paragraph.Style == 0x01
+        || paragraph.Style == 0x10)
       .Select(paragraph => paragraph.Text.TrimEnd())
       .ToArray();
 
@@ -325,7 +331,8 @@ public static class GemeindeliedParser
     var lines = paragraphs
       .Where(paragraph => paragraph.Style == 0x0e
         || paragraph.Style == 0x09
-        || paragraph.Style == 0x01)
+        || paragraph.Style == 0x01
+        || paragraph.Style == 0x10)
       .Select(paragraph => paragraph.Text.TrimEnd())
       .ToArray();
     var headingIndex = Array.FindIndex(lines, line =>
@@ -543,6 +550,9 @@ public static class GemeindeliedParser
     var verseNumber = 0;
     var verseLines = new List<string>();
     var unnumberedLines = new List<string>();
+    var currentVerseIsGerman = true;
+    var hasStartedVerse = false;
+    var hasRepeatedRefrain = false;
 
     void FinishVerse()
     {
@@ -551,7 +561,8 @@ public static class GemeindeliedParser
 
       var text = string.Join(Environment.NewLine, verseLines)
         .Trim();
-      if (!string.IsNullOrWhiteSpace(text))
+      if (!string.IsNullOrWhiteSpace(text)
+        && (currentVerseIsGerman || !verses.ContainsKey(verseNumber)))
         verses[verseNumber] = text;
 
       verseLines.Clear();
@@ -569,15 +580,26 @@ public static class GemeindeliedParser
       {
         FinishVerse();
         verseNumber = int.Parse(verse.Groups["number"].Value);
+        var language = verse.Groups["languageBefore"].Success
+          ? verse.Groups["languageBefore"].Value
+          : verse.Groups["languageAfter"].Value;
+        currentVerseIsGerman = string.IsNullOrEmpty(language)
+          || language.Equals("dt", StringComparison.OrdinalIgnoreCase)
+          || language.Equals("de", StringComparison.OrdinalIgnoreCase)
+          || language.Equals("deutsch", StringComparison.OrdinalIgnoreCase);
+        hasStartedVerse = true;
         var text = verse.Groups["text"].Value.Trim();
         if (!string.IsNullOrEmpty(text))
           verseLines.Add(text);
         continue;
       }
 
+      if (RepeatedRefrainInstruction.IsMatch(line))
+        hasRepeatedRefrain = true;
+
       if (verseNumber == 0)
       {
-        if (line.Length > 0 && !IsVerseMetadata(line))
+        if (!hasStartedVerse && line.Length > 0 && !IsVerseMetadata(line))
           unnumberedLines.Add(line);
         continue;
       }
@@ -597,6 +619,12 @@ public static class GemeindeliedParser
 
     if (verses.Count == 0 && unnumberedLines.Count > 0)
       verses[1] = string.Join(Environment.NewLine, unnumberedLines).Trim();
+    else if (hasRepeatedRefrain && unnumberedLines.Count > 0)
+    {
+      var refrain = string.Join(Environment.NewLine, unnumberedLines).Trim();
+      foreach (var number in verses.Keys.ToList())
+        verses[number] = $"{verses[number]}{Environment.NewLine}{refrain}";
+    }
 
     if (verses.Count == 0 && requireVerses)
       throw new FileFormatException($"Für EG {songNumber} wurden keine nummerierten Verse gefunden.");
@@ -708,7 +736,8 @@ public static class GemeindeliedParser
       || trimmed.StartsWith("Einstimmig", StringComparison.OrdinalIgnoreCase)
       || trimmed.StartsWith("Mehrstimmig", StringComparison.OrdinalIgnoreCase)
       || trimmed.StartsWith("Kanon", StringComparison.OrdinalIgnoreCase)
-      || trimmed.StartsWith("Zu diesem Lied", StringComparison.OrdinalIgnoreCase);
+      || trimmed.StartsWith("Zu diesem Lied", StringComparison.OrdinalIgnoreCase)
+      || RepeatedRefrainInstruction.IsMatch(trimmed);
   }
 
 }
